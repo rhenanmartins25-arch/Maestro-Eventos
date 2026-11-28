@@ -524,6 +524,16 @@ select option{background:var(--surface2)}
   <div class="modal" style="max-width:720px">
     <div class="modal-header"><span class="modal-title">📜 Nova Licitação</span><button class="modal-close" onclick="closeModal('modal-lic')">✕</button></div>
     <div class="modal-body">
+      <!-- Import rápido dentro do modal -->
+      <div style="background:var(--surface);border:1px dashed var(--border);border-radius:8px;padding:12px 16px;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between">
+        <div>
+          <div style="font-size:13px;font-weight:600;color:var(--text)">📂 Importar da Planilha da Ata</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:2px">Preenche os campos automaticamente a partir do Excel do MEC</div>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="document.getElementById('excel-upload-modal').click()">Selecionar arquivo .xlsx</button>
+        <input type="file" id="excel-upload-modal" accept=".xlsx,.xls" style="display:none" onchange="handleExcelUploadModal(this)">
+      </div>
+      <div id="lic-import-status" style="display:none;font-size:11px;color:var(--success);margin-bottom:12px;padding:6px 10px;background:rgba(16,185,129,.1);border-radius:6px;border:1px solid var(--success)"></div>
       <div class="form-row">
         <div class="form-group"><label>Nº da Ata *</label><input id="lic-ata" type="text" placeholder="ATA-2024-00X"></div>
         <div class="form-group"><label>Órgão *</label><input id="lic-orgao" type="text" placeholder="Nome do órgão público"></div>
@@ -1356,6 +1366,53 @@ function inferirCategoria(nome){
   if(/transporte|transfer|onibus|van|carro|veiculo|taxi|uber|aeroporto/i.test(n))return'TRANSPORTE';
   if(/frete|entrega|envio|logistics|carga/i.test(n))return'FRETE';
   return'GASTOS_ADM';
+}
+
+// Upload Excel direto no modal Nova Licitação
+function handleExcelUploadModal(input){
+  const file=input.files[0];if(!file)return;
+  const reader=new FileReader();
+  reader.onload=function(e){
+    try{
+      const wb=XLSX.read(e.target.result,{type:'array'});
+      // Reusar o parser existente para popular catalogo_itens
+      importarDoPlanilha(wb,file.name);
+      // Preencher campos do modal com dados do arquivo
+      const nomeBase=file.name.replace(/\.xlsx?$/i,'');
+      document.getElementById('lic-ata').value=nomeBase;
+      document.getElementById('lic-objeto').value='Importado de: '+file.name;
+      // Popular tabela de itens por categoria
+      document.getElementById('lic-itens-body').innerHTML='';
+      _licItemCount=0;
+      // Agrupar itens por categoria e criar uma linha por categoria
+      const cats={};
+      state.catalogo_itens.forEach(it=>{
+        if(!cats[it.categoria])cats[it.categoria]={valor_ata:0,count:0};
+        cats[it.categoria].valor_ata+=it.valor_unit;
+        cats[it.categoria].count++;
+      });
+      Object.entries(cats).forEach(([cat,dados])=>{
+        _licItemCount++;const idx=_licItemCount;
+        const tr=document.createElement('tr');tr.id=`lic-item-${idx}`;
+        const catOptions=['ALIMENTACAO','AUDIOVISUAL','MOBILIARIO','RH','TRANSPORTE','FRETE','GASTOS_ADM']
+          .map(c=>`<option value="${c}"${c===cat?' selected':''}>${c}</option>`).join('');
+        tr.innerHTML=`
+          <td><select id="li-cat-${idx}" style="font-size:11px;padding:4px">${catOptions}</select></td>
+          <td><input type="text" id="li-forn-${idx}" placeholder="Fornecedor" value="A definir" style="font-size:11px;padding:4px"></td>
+          <td><input type="number" id="li-vata-${idx}" placeholder="0.00" step="0.01" value="${dados.valor_ata.toFixed(2)}" style="font-size:11px;padding:4px" oninput="calcLicPct(${idx})"></td>
+          <td><input type="number" id="li-vitem-${idx}" placeholder="0.00" step="0.01" style="font-size:11px;padding:4px" oninput="calcLicPct(${idx})"></td>
+          <td id="li-pct-${idx}" style="font-size:11px;color:var(--muted)">—</td>
+          <td><button class="btn btn-ghost btn-sm" onclick="document.getElementById('lic-item-${idx}').remove()" style="color:var(--danger);padding:2px 6px">✕</button></td>`;
+        document.getElementById('lic-itens-body').appendChild(tr);
+      });
+      // Mostrar status
+      const statusEl=document.getElementById('lic-import-status');
+      statusEl.style.display='block';
+      statusEl.textContent=`✅ ${state.catalogo_itens.length} itens importados em ${Object.keys(cats).length} categorias. Revise e preencha o Órgão antes de salvar.`;
+      input.value='';
+    }catch(err){showToast('⚠️ Erro ao ler o arquivo: '+err.message,'var(--danger)');}
+  };
+  reader.readAsArrayBuffer(file);
 }
 
 function handleExcelUpload(input){
