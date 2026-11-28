@@ -260,15 +260,9 @@ select option{background:var(--surface2)}
           <div class="stat-card"><div class="stat-label"><span class="stat-dot" style="background:var(--info)"></span>Em Cotação</div><div class="stat-value" id="stat-cotacao">0</div><div class="stat-sub">em processo</div></div>
           <div class="stat-card"><div class="stat-label"><span class="stat-dot" style="background:var(--success)"></span>Finalizados no Mês</div><div class="stat-value" id="stat-final">0</div><div class="stat-sub" id="stat-faturado">R$ 0 faturados</div></div>
         </div>
-        <div class="chart-row">
-          <div class="chart-card">
-            <h3>📊 Distribuição por Status</h3>
-            <div class="bar-chart" id="dash-status-chart"></div>
-          </div>
-          <div class="chart-card">
-            <h3>👥 Carga por Responsável</h3>
-            <div id="dash-workload"></div>
-          </div>
+        <div class="chart-card" style="margin-bottom:20px">
+          <h3>👥 Carga por Responsável</h3>
+          <div id="dash-workload"></div>
         </div>
         <div class="chart-card" style="margin-bottom:20px">
           <h3>⏰ OS por Proximidade do Evento</h3>
@@ -570,6 +564,7 @@ const STATUS_LABELS={EM_CADASTRAMENTO:'Em Cadastramento',AGUARDANDO_APROVACAO:'A
 const STATUS_FLOW=['EM_CADASTRAMENTO','AGUARDANDO_APROVACAO','EM_COTACAO','APROVADO','EM_PRODUCAO','FINALIZADO'];
 const NEXT_STATUS={EM_CADASTRAMENTO:'AGUARDANDO_APROVACAO',AGUARDANDO_APROVACAO:'EM_COTACAO',EM_COTACAO:'APROVADO',APROVADO:'EM_PRODUCAO',EM_PRODUCAO:'FINALIZADO'};
 const NEXT_BTN_LABEL={EM_CADASTRAMENTO:'Enviar p/ Aprovação →',AGUARDANDO_APROVACAO:'Iniciar Cotação →',EM_COTACAO:'Gerar Proposta Inicial 📄',APROVADO:'Iniciar Produção →',EM_PRODUCAO:'Gerar Proposta Final 📋'};
+const PREV_STATUS={AGUARDANDO_APROVACAO:'EM_CADASTRAMENTO',EM_COTACAO:'AGUARDANDO_APROVACAO',APROVADO:'EM_COTACAO',EM_PRODUCAO:'APROVADO',FINALIZADO:'EM_PRODUCAO'};
 const IMPOSTO_DF=0.155;
 // Status a partir dos quais mostramos countdown de dias
 const STATUS_COM_PRAZO=['EM_COTACAO','APROVADO','EM_PRODUCAO','FINALIZADO'];
@@ -704,15 +699,7 @@ function renderDashboard(){
   const totalFaturado=state.ordens_compra.filter(oc=>oc.status==='CONFIRMADA').reduce((a,oc)=>a+oc.valor,0);
   document.getElementById('stat-faturado').textContent=brMoney(totalFaturado)+' em OCs';
 
-  // Status bar chart
-  const total=state.ordens.length||1;
-  const colors={EM_CADASTRAMENTO:'#94a3b8',AGUARDANDO_APROVACAO:'#f59e0b',EM_COTACAO:'#3b82f6',APROVADO:'#10b981',EM_PRODUCAO:'#6366f1',FINALIZADO:'#64748b'};
-  document.getElementById('dash-status-chart').innerHTML=STATUS_FLOW.map(s=>`
-    <div class="bar-item">
-      <div class="bar-label">${STATUS_LABELS[s]}</div>
-      <div class="bar-track"><div class="bar-fill" style="width:${(counts[s]||0)/total*100}%;background:${colors[s]}"></div></div>
-      <div class="bar-val" style="color:${colors[s]}">${counts[s]||0}</div>
-    </div>`).join('');
+  // Status bar chart removido (redundante com Kanban)
 
   // Workload por responsável (comprador + produtor)
   const wl={};
@@ -1118,6 +1105,10 @@ function openDetail(id){
 
   const foot=document.getElementById('detail-actions');
   foot.innerHTML=`<button class="btn btn-ghost" onclick="closeModal('modal-os-detail')">Fechar</button>`;
+  // Botão voltar status (exceto no primeiro status)
+  if(PREV_STATUS[os.status]){
+    foot.innerHTML+=`<button class="btn btn-ghost" style="color:var(--muted);border:1px solid var(--border)" onclick="voltarStatus(${os.id})" title="Voltar para ${STATUS_LABELS[PREV_STATUS[os.status]]}">← Voltar</button>`;
+  }
   if(os.status==='EM_COTACAO'){
     foot.innerHTML+=`<button class="btn btn-info" onclick="gerarProposta(${os.id},'inicial')">📄 Gerar Proposta Inicial</button>`;
     foot.innerHTML+=`<button class="btn btn-primary" onclick="avancarStatus(${os.id})">Aprovar →</button>`;
@@ -1140,6 +1131,18 @@ function avancarStatus(id){
   os.status=novoStatus;
   closeModal('modal-os-detail');
   showToast(`✅ Status → ${STATUS_LABELS[novoStatus]}`);
+  renderDashboard();renderKanban();renderOrdens();
+}
+
+function voltarStatus(id){
+  const os=state.ordens.find(o=>o.id===id);if(!os||!PREV_STATUS[os.status])return;
+  const statusAtual=STATUS_LABELS[os.status];
+  const novoStatus=PREV_STATUS[os.status];
+  if(!confirm(`Voltar "${os.numero}" de "${statusAtual}" para "${STATUS_LABELS[novoStatus]}"?`))return;
+  os.logs.push({acao:`Status voltou → ${STATUS_LABELS[novoStatus]}`,user:'Ana Dias',dt:nowDt()});
+  os.status=novoStatus;
+  closeModal('modal-os-detail');
+  showToast(`↩️ Status → ${STATUS_LABELS[novoStatus]}`,'var(--warning)');
   renderDashboard();renderKanban();renderOrdens();
 }
 
