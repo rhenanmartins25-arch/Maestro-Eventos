@@ -231,13 +231,18 @@ select option{background:var(--surface2)}
       <div class="nav-item restricted-item" onclick="go('compras')"><span class="ico">🛒</span> Compras / OC</div>
       <div class="nav-item restricted-item" onclick="go('analise')"><span class="ico">📈</span> Análise de Lucro</div>
     </nav>
-    <div class="user-box">
-      <div class="user-pill">
-        <div class="user-avatar">AD</div>
+    <div class="user-box" style="position:relative">
+      <div class="user-pill" style="cursor:pointer" onclick="toggleUserPopup()" title="Ver minhas OS ativas">
+        <div class="user-avatar" id="user-avatar">AD</div>
         <div class="user-info">
-          <div class="user-name">Ana Dias</div>
-          <div class="user-role">ADM / Financeiro</div>
+          <div class="user-name" id="user-name">Ana Dias</div>
+          <div class="user-role" id="user-role">ADM / Financeiro</div>
         </div>
+        <span style="font-size:10px;color:var(--muted);margin-left:4px">▲</span>
+      </div>
+      <div id="user-popup" style="display:none;position:absolute;bottom:52px;left:0;width:260px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.4);z-index:9999;padding:12px">
+        <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:8px">📋 Minhas OS Ativas</div>
+        <div id="user-popup-os"></div>
       </div>
     </div>
   </aside>
@@ -301,7 +306,10 @@ select option{background:var(--surface2)}
       <div class="screen" id="screen-fornecedores">
         <div class="section-header">
           <h2>🏢 Fornecedores Homologados</h2>
-          <button class="btn btn-primary btn-sm" onclick="openNovoForn()">＋ Novo Fornecedor</button>
+          <div style="display:flex;gap:8px;align-items:center">
+            <input type="text" id="forn-search" placeholder="🔍 Buscar fornecedor..." style="font-size:12px;padding:6px 12px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);width:220px" oninput="renderFornecedores()">
+            <button class="btn btn-primary btn-sm" onclick="openNovoForn()">＋ Novo Fornecedor</button>
+          </div>
         </div>
         <div class="forn-grid" id="forn-grid"></div>
       </div>
@@ -538,7 +546,11 @@ select option{background:var(--surface2)}
         <div class="form-group"><label>Nº da Ata *</label><input id="lic-ata" type="text" placeholder="ATA-2024-00X"></div>
         <div class="form-group"><label>Órgão *</label><input id="lic-orgao" type="text" placeholder="Nome do órgão público"></div>
       </div>
-      <div class="form-group"><label>Objeto</label><input id="lic-objeto" type="text" placeholder="Descrição do objeto licitado"></div>
+      <div class="form-row">
+        <div class="form-group"><label>Número do Contrato</label><input id="lic-contrato" type="text" placeholder="Ex: CONT-2024-001"></div>
+        <div class="form-group"><label>Objeto</label><input id="lic-objeto" type="text" placeholder="Descrição do objeto licitado"></div>
+      </div>
+
       <div class="form-row">
         <div class="form-group"><label>Vigência Início</label><input id="lic-inicio" type="date"></div>
         <div class="form-group"><label>Vigência Fim</label><input id="lic-fim" type="date"></div>
@@ -548,7 +560,7 @@ select option{background:var(--surface2)}
           <label style="margin:0;font-size:13px;color:var(--text)">Itens da Licitação</label>
           <button class="btn btn-ghost btn-sm" onclick="addLicItem()">＋ Adicionar Item</button>
         </div>
-        <table style="width:100%;font-size:12px;margin-bottom:8px"><thead><tr><th>Categoria</th><th>Fornecedor</th><th>Valor de Ata</th><th>Valor do Item</th><th>% Lucro</th><th></th></tr></thead><tbody id="lic-itens-body"></tbody></table>
+        <table style="width:100%;font-size:12px;margin-bottom:8px"><thead><tr><th>Categoria</th><th>Valor de Ata</th><th>Valor do Item</th><th>% Lucro</th><th></th></tr></thead><tbody id="lic-itens-body"></tbody></table>
         <div style="color:var(--muted);font-size:11px;font-style:italic">* FRETE e GASTOS ADMINISTRATIVOS são adicionados automaticamente.</div>
       </div>
     </div>
@@ -570,14 +582,14 @@ select option{background:var(--surface2)}
 <script>
 'use strict';
 
-const STATUS_LABELS={EM_CADASTRAMENTO:'Em Cadastramento',AGUARDANDO_APROVACAO:'Aguard. Aprovação',EM_COTACAO:'Em Cotação',APROVADO:'Aprovado',EM_PRODUCAO:'Em Produção',FINALIZADO:'Finalizado'};
-const STATUS_FLOW=['EM_CADASTRAMENTO','AGUARDANDO_APROVACAO','EM_COTACAO','APROVADO','EM_PRODUCAO','FINALIZADO'];
-const NEXT_STATUS={EM_CADASTRAMENTO:'AGUARDANDO_APROVACAO',AGUARDANDO_APROVACAO:'EM_COTACAO',EM_COTACAO:'APROVADO',APROVADO:'EM_PRODUCAO',EM_PRODUCAO:'FINALIZADO'};
-const NEXT_BTN_LABEL={EM_CADASTRAMENTO:'Enviar p/ Aprovação →',AGUARDANDO_APROVACAO:'Iniciar Cotação →',EM_COTACAO:'Gerar Proposta Inicial 📄',APROVADO:'Iniciar Produção →',EM_PRODUCAO:'Gerar Proposta Final 📋'};
-const PREV_STATUS={AGUARDANDO_APROVACAO:'EM_CADASTRAMENTO',EM_COTACAO:'AGUARDANDO_APROVACAO',APROVADO:'EM_COTACAO',EM_PRODUCAO:'APROVADO',FINALIZADO:'EM_PRODUCAO'};
+const STATUS_LABELS={EM_CADASTRAMENTO:'Em Cadastramento',AGUARDANDO_APROVACAO:'Aguard. Aprovação',EM_COTACAO:'Em Cotação',APROVADO:'Aprovado',EM_PRODUCAO:'Finalizado'};
+const STATUS_FLOW=['EM_CADASTRAMENTO','AGUARDANDO_APROVACAO','EM_COTACAO','APROVADO','EM_PRODUCAO'];
+const NEXT_STATUS={EM_CADASTRAMENTO:'AGUARDANDO_APROVACAO',AGUARDANDO_APROVACAO:'EM_COTACAO',EM_COTACAO:'APROVADO',APROVADO:'EM_PRODUCAO'};
+const NEXT_BTN_LABEL={EM_CADASTRAMENTO:'Enviar p/ Aprovação →',AGUARDANDO_APROVACAO:'Iniciar Cotação →',EM_COTACAO:'Aprovar →',APROVADO:'Finalizar →'};
+const PREV_STATUS={AGUARDANDO_APROVACAO:'EM_CADASTRAMENTO',EM_COTACAO:'AGUARDANDO_APROVACAO',APROVADO:'EM_COTACAO',EM_PRODUCAO:'APROVADO'};
 const IMPOSTO_DF=0.155;
 // Status a partir dos quais mostramos countdown de dias
-const STATUS_COM_PRAZO=['EM_COTACAO','APROVADO','EM_PRODUCAO','FINALIZADO'];
+const STATUS_COM_PRAZO=['EM_COTACAO','APROVADO','EM_PRODUCAO'];
 
 const state={
   ordens:[
@@ -585,7 +597,7 @@ const state={
     {id:2,numero:'OS-2024-00002',titulo:'Conferência de Sustentabilidade',data:'2024-11-20',cliente:'Governo Estadual',local:'Palácio das Convenções',status:'APROVADO',contrato:'ATA-2024-003',produtor:'Fernanda Rocha',comprador:'João Lima',proposta:52000,logs:[]},
     {id:3,numero:'OS-2024-00003',titulo:'Workshop de Capacitação RH',data:'2024-12-05',cliente:'Secretaria de Administração',local:'Auditório Central',status:'EM_COTACAO',contrato:'ATA-2024-001',produtor:'Ricardo Souza',comprador:'Patricia Costa',proposta:18000,logs:[]},
     {id:4,numero:'OS-2024-00004',titulo:'Encontro de Gestores Públicos',data:'2024-12-10',cliente:'Prefeitura Municipal',local:'Hotel Plaza',status:'AGUARDANDO_APROVACAO',contrato:'ATA-2024-001',produtor:'Carlos Mendes',comprador:'Maria Santos',proposta:28000,logs:[]},
-    {id:5,numero:'OS-2024-00005',titulo:'Cerimônia de Premiação 2024',data:'2024-11-28',cliente:'Câmara Municipal',local:'Teatro Municipal',status:'FINALIZADO',contrato:'ATA-2024-003',produtor:'Fernanda Rocha',comprador:'João Lima',proposta:42000,logs:[]},
+    {id:5,numero:'OS-2024-00005',titulo:'Cerimônia de Premiação 2024',data:'2024-11-28',cliente:'Câmara Municipal',local:'Teatro Municipal',status:'EM_PRODUCAO',contrato:'ATA-2024-003',produtor:'Fernanda Rocha',comprador:'João Lima',proposta:42000,logs:[]},
     {id:6,numero:'OS-2024-00006',titulo:'Lançamento de Projeto Social',data:'2024-12-20',cliente:'SEDES',local:'Auditório SEDES',status:'EM_CADASTRAMENTO',contrato:'ATA-2024-001',produtor:'Ricardo Souza',comprador:'Patricia Costa',proposta:0,logs:[]},
   ],
   ordens_compra:[
@@ -699,6 +711,30 @@ function render(screen){
 // ══════════════════════════
 //  RENDER: DASHBOARD
 // ══════════════════════════
+function toggleUserPopup(){
+  const pop=document.getElementById('user-popup');
+  if(!pop)return;
+  if(pop.style.display==='none'){
+    const nome=document.getElementById('user-name').textContent;
+    const minhas=state.ordens.filter(o=>o.status!=='EM_PRODUCAO'&&(o.comprador===nome||o.produtor===nome));
+    document.getElementById('user-popup-os').innerHTML=minhas.length===0
+      ?'<div style="font-size:11px;color:var(--muted)">Nenhuma OS ativa no seu nome</div>'
+      :minhas.map(o=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid var(--border)">
+          <div>
+            <div style="font-size:11px;font-weight:600;color:var(--text)">${o.numero}</div>
+            <div style="font-size:10px;color:var(--muted)">${o.titulo.substring(0,28)}${o.titulo.length>28?'…':''}</div>
+          </div>
+          ${statusBadge(o.status)}
+        </div>`).join('');
+    pop.style.display='block';
+    setTimeout(()=>document.addEventListener('click',_closePopup,{once:true}),50);
+  }else{pop.style.display='none';}
+}
+function _closePopup(e){
+  const pop=document.getElementById('user-popup');
+  if(pop&&!pop.contains(e.target))pop.style.display='none';
+}
+
 function renderDashboard(){
   const counts={};
   STATUS_FLOW.forEach(s=>{counts[s]=state.ordens.filter(o=>o.status===s).length;});
@@ -831,7 +867,9 @@ function renderCompras(){
 //  RENDER: FORNECEDORES
 // ══════════════════════════
 function renderFornecedores(){
-  document.getElementById('forn-grid').innerHTML=state.fornecedores.map(f=>{
+  const q=(document.getElementById('forn-search')?.value||'').toLowerCase();
+  const lista=q?state.fornecedores.filter(f=>f.razao.toLowerCase().includes(q)||f.categoria.toLowerCase().includes(q)||(f.contato||'').toLowerCase().includes(q)):state.fornecedores;
+  document.getElementById('forn-grid').innerHTML=lista.map(f=>{
     const itensHtml=(f.itens||[]).map(it=>`
       <div class="item-row"><span>${it.nome}</span><span style="font-weight:600;color:var(--accent)">${brMoney(it.custo)}</span></div>`).join('');
     return`
@@ -869,35 +907,60 @@ function editarLicInfo(licId){
 
 function renderLicitacoes(){
   document.getElementById('lic-container').innerHTML=state.licitacoes.map(l=>{
-    const itensRows=(l.itens||[]).map(it=>{
-      const pct=it.valor_ata>0?((it.valor_ata-it.valor_item)/it.valor_ata*100).toFixed(1):null;
-      const isExtra=it.categoria==='FRETE'||it.categoria==='GASTOS_ADM';
-      return`<tr class="${isExtra?'lic-extra-row':''}">
-        <td><span class="cat-pill cat-${it.categoria}" style="margin-bottom:0">${it.categoria}</span></td>
-        <td style="font-size:12px">${it.fornecedor}</td>
-        <td style="font-weight:600">${brMoney(it.valor_ata)}</td>
-        <td>${brMoney(it.valor_item)}</td>
+    // Agrupar itens por categoria
+    const catMap={};
+    (l.itens||[]).forEach(it=>{
+      if(!catMap[it.categoria])catMap[it.categoria]={valor_ata:0,valor_item:0,subitens:[]};
+      catMap[it.categoria].valor_ata+=it.valor_ata||0;
+      catMap[it.categoria].valor_item+=it.valor_item||0;
+      if(it.nome)catMap[it.categoria].subitens.push(it);
+    });
+    const catRows=Object.entries(catMap).map(([cat,dados])=>{
+      const pct=dados.valor_ata>0?((dados.valor_ata-dados.valor_item)/dados.valor_ata*100).toFixed(1):null;
+      const isExtra=cat==='FRETE'||cat==='GASTOS_ADM';
+      const subId=`sub-${l.id}-${cat}`;
+      const subItens=dados.subitens.length>0?`
+        <tr id="${subId}" style="display:none"><td colspan="4" style="padding:0">
+          <table style="width:100%;font-size:11px;background:rgba(0,0,0,.2)">
+            <thead><tr><th style="padding:6px 12px">Item</th><th>Unidade</th><th>Vl. Ata Unit.</th></tr></thead>
+            <tbody>${dados.subitens.map(si=>`<tr>
+              <td style="padding:4px 12px;color:var(--muted)">#${si.num||'—'} ${si.nome||''}</td>
+              <td style="font-size:10px;color:var(--muted)">${si.unidade||'—'}</td>
+              <td>${brMoney(si.valor_ata||0)}</td>
+            </tr>`).join('')}</tbody>
+          </table>
+        </td></tr>`:'';
+      return`<tr class="${isExtra?'lic-extra-row':''}" style="cursor:${dados.subitens.length?'pointer':'default'}" onclick="${dados.subitens.length?`toggleSubItens('${subId}')`:''}" title="${dados.subitens.length?'Clique para ver itens':''}">
+        <td><span class="cat-pill cat-${cat}" style="margin-bottom:0">${cat}</span>${dados.subitens.length?` <span style="font-size:10px;color:var(--muted)">(${dados.subitens.length} itens) ▼</span>`:''}</td>
+        <td style="font-weight:600">${brMoney(dados.valor_ata)}</td>
+        <td>${brMoney(dados.valor_item)}</td>
         <td>${pctPill(pct)}</td>
-      </tr>`;
+      </tr>${subItens}`;
     }).join('');
     return`
       <div class="table-wrap" style="margin-bottom:20px">
         <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
           <div>
             <span style="font-weight:700;color:var(--accent)">${l.ata}</span>
-            <span style="font-size:12px;color:var(--muted);margin-left:12px">${l.orgao}</span>
+            ${l.contrato?`<span style="font-size:11px;color:var(--muted);margin-left:8px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px">Contrato: ${l.contrato}</span>`:''}
+            <span style="font-size:12px;color:var(--muted);margin-left:8px">${l.orgao}</span>
             ${l._catalogo?'<span style="font-size:10px;background:var(--accent);color:#fff;border-radius:4px;padding:1px 6px;margin-left:8px">📂 importado</span>':''}
           </div>
           <div style="display:flex;align-items:center;gap:10px">
             <span style="font-size:11px;color:var(--muted)">${l.inicio?l.inicio+' – '+l.fim:''}</span>
             <span class="badge badge-aprovado">${l.status}</span>
-            ${l._catalogo?`<button class="btn btn-ghost btn-sm" style="font-size:10px;padding:3px 8px" onclick="editarLicInfo(${l.id})">✏️ Editar info</button>`:''}
+            <button class="btn btn-ghost btn-sm" style="font-size:10px;padding:3px 8px" onclick="editarLicInfo(${l.id})">✏️ Editar info</button>
           </div>
         </div>
         <div style="padding:8px 16px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--border)">${l.objeto}</div>
-        <table><thead><tr><th>Categoria</th><th>Fornecedor</th><th>Valor de Ata</th><th>Valor do Item</th><th>% Lucro</th></tr></thead><tbody>${itensRows}</tbody></table>
+        <table><thead><tr><th>Categoria</th><th>Valor de Ata</th><th>Valor do Item</th><th>% Lucro</th></tr></thead><tbody>${catRows}</tbody></table>
       </div>`;
   }).join('');
+}
+
+function toggleSubItens(id){
+  const el=document.getElementById(id);
+  if(el)el.style.display=el.style.display==='none'?'table-row':'none';
 }
 
 // ══════════════════════════
@@ -1065,7 +1128,7 @@ function salvarOS(){
 function openDetail(id){
   const os=state.ordens.find(o=>o.id===id);if(!os)return;
   document.getElementById('detail-title').textContent=`${os.numero} — ${os.titulo}`;
-  const shortLabels=['Cadastro','Aprovação','Cotação','Aprovado','Produção','Finalizado'];
+  const shortLabels=['Cadastro','Aprovação','Cotação','Aprovado','Finalizado'];
   const ci=STATUS_FLOW.indexOf(os.status);
   document.getElementById('detail-progress').innerHTML=STATUS_FLOW.map((s,i)=>{
     const cls=i<ci?'done':i===ci?'active':'';
@@ -1090,11 +1153,15 @@ function openDetail(id){
   document.getElementById('detail-lucro').innerHTML=`
     <div class="lucro-row"><span class="lucro-key">Proposta (Cliente)</span><span class="lucro-val highlight">${brMoney(luc.proposta)}</span></div>
     <div class="lucro-row"><span class="lucro-key">Custo Total (OCs)</span><span class="lucro-val">${brMoney(luc.custo)}</span></div>
-    <div class="lucro-row"><span class="lucro-key">Imposto DF (15,5%)</span><span class="lucro-val">${brMoney(luc.imposto)}</span></div>
+    <div class="lucro-row"><span class="lucro-key">Imposto DF 15,5%</span><span class="lucro-val">${brMoney(luc.imposto)}</span></div>
     <div class="lucro-row"><span class="lucro-key">Resultado</span><span class="lucro-val ${luc.resultado>=0?'positive':'negative'}">${brMoney(luc.resultado)} ${lucPct?pctPill(lucPct):''}</span></div>
     <div class="lucro-row"><span class="lucro-key" style="color:var(--accent)">Proposta Ideal (÷0,6)</span><span class="lucro-val highlight">${brMoney(luc.proposta_ideal)}</span></div>`;
 
   document.getElementById('relatorios-section').style.display=os.status==='APROVADO'?'block':'none';
+  // Em Cadastramento: esconder lucro e OC; mostrar apenas tabela de itens da OS
+  const isCad=os.status==='EM_CADASTRAMENTO'||os.status==='AGUARDANDO_APROVACAO';
+  document.getElementById('detail-lucro').closest('.detail-col')&&(document.getElementById('detail-lucro').closest('.detail-col').style.display=isCad?'none':'block');
+  document.getElementById('detail-lucro').style.display=isCad?'none':'block';
 
   const ocs=state.ordens_compra.filter(oc=>oc.os_id===id);
   document.getElementById('detail-oc').innerHTML=ocs.length===0
@@ -1119,12 +1186,20 @@ function openDetail(id){
   if(PREV_STATUS[os.status]){
     foot.innerHTML+=`<button class="btn btn-ghost" style="color:var(--muted);border:1px solid var(--border)" onclick="voltarStatus(${os.id})" title="Voltar para ${STATUS_LABELS[PREV_STATUS[os.status]]}">← Voltar</button>`;
   }
-  if(os.status==='EM_COTACAO'){
+  if(os.status==='EM_CADASTRAMENTO'){
+    // Proposta Inicial vem no Cadastramento; % lucro não mostrada nesta etapa
     foot.innerHTML+=`<button class="btn btn-info" onclick="gerarProposta(${os.id},'inicial')">📄 Gerar Proposta Inicial</button>`;
+    foot.innerHTML+=`<button class="btn btn-primary" onclick="avancarStatus(${os.id})">Enviar p/ Aprovação →</button>`;
+  }else if(os.status==='AGUARDANDO_APROVACAO'){
+    // Deve anexar o e-mail de aprovação antes de avançar
+    foot.innerHTML+=`<button class="btn btn-ghost" style="border:1px solid var(--warning);color:var(--warning)" onclick="anexarPropostaAceita(${os.id})">📎 Anexar Proposta Aceita</button>`;
+    foot.innerHTML+=`<button class="btn btn-primary" onclick="avancarStatus(${os.id})">Iniciar Cotação →</button>`;
+  }else if(os.status==='EM_COTACAO'){
+    // Sem Proposta Inicial aqui
     foot.innerHTML+=`<button class="btn btn-primary" onclick="avancarStatus(${os.id})">Aprovar →</button>`;
   }else if(os.status==='APROVADO'){
     foot.innerHTML+=`<button class="btn btn-warning" onclick="gerarProposta(${os.id},'relatorio')">📋 Gerar Relatório</button>`;
-    foot.innerHTML+=`<button class="btn btn-primary" onclick="avancarStatus(${os.id})">Iniciar Produção →</button>`;
+    foot.innerHTML+=`<button class="btn btn-primary" onclick="avancarStatus(${os.id})">Finalizar →</button>`;
   }else if(os.status==='EM_PRODUCAO'){
     foot.innerHTML+=`<button class="btn btn-info" onclick="gerarProposta(${os.id},'final')">📋 Gerar Proposta Final</button>`;
     foot.innerHTML+=`<button class="btn btn-success" onclick="gerarNF(${os.id})">🧾 Gerar NF → Financeiro</button>`;
@@ -1132,6 +1207,20 @@ function openDetail(id){
     foot.innerHTML+=`<button class="btn btn-primary" onclick="avancarStatus(${os.id})">${NEXT_BTN_LABEL[os.status]}</button>`;
   }
   openModal('modal-os-detail');
+}
+
+function anexarPropostaAceita(id){
+  const os=state.ordens.find(o=>o.id===id);if(!os)return;
+  // Simular upload: input file
+  const inp=document.createElement('input');inp.type='file';inp.accept='.pdf,.png,.jpg,.eml,.msg';
+  inp.onchange=function(){
+    if(!inp.files[0])return;
+    os.proposta_aceita=inp.files[0].name;
+    os.logs.push({acao:'Proposta Aceita anexada: '+inp.files[0].name,user:'Ana Dias',dt:nowDt()});
+    showToast('📎 Proposta aceita anexada: '+inp.files[0].name,'var(--success)');
+    openDetail(id); // reabrir para atualizar
+  };
+  inp.click();
 }
 
 function avancarStatus(id){
@@ -1307,8 +1396,7 @@ function addLicItem(){
   _licItemCount++;const idx=_licItemCount;
   const tr=document.createElement('tr');tr.id=`lic-item-${idx}`;
   tr.innerHTML=`
-    <td><select id="li-cat-${idx}" style="font-size:11px;padding:4px"><option value="ALIMENTACAO">Alimentação</option><option value="AUDIOVISUAL">Audiovisual</option><option value="MOBILIARIO">Mobiliário</option><option value="RH">RH</option><option value="TRANSPORTE">Transporte</option></select></td>
-    <td><input type="text" id="li-forn-${idx}" placeholder="Fornecedor" style="font-size:11px;padding:4px"></td>
+    <td><select id="li-cat-${idx}" style="font-size:11px;padding:4px"><option value="ALIMENTACAO">Alimentação</option><option value="AUDIOVISUAL">Audiovisual</option><option value="MOBILIARIO">Mobiliário</option><option value="RH">RH</option><option value="TRANSPORTE">Transporte</option><option value="FRETE">Frete</option><option value="GASTOS_ADM">Gastos Adm.</option></select></td>
     <td><input type="number" id="li-vata-${idx}" placeholder="0.00" step="0.01" style="font-size:11px;padding:4px" oninput="calcLicPct(${idx})"></td>
     <td><input type="number" id="li-vitem-${idx}" placeholder="0.00" step="0.01" style="font-size:11px;padding:4px" oninput="calcLicPct(${idx})"></td>
     <td id="li-pct-${idx}" style="font-size:11px;color:var(--muted)">—</td>
@@ -1330,11 +1418,11 @@ function salvarLic(){
   const itens=[];
   document.querySelectorAll('[id^="lic-item-"]').forEach(row=>{
     const idx=row.id.split('-')[2];
-    itens.push({categoria:document.getElementById(`li-cat-${idx}`)?.value,fornecedor:document.getElementById(`li-forn-${idx}`)?.value.trim()||'—',valor_ata:parseFloat(document.getElementById(`li-vata-${idx}`)?.value)||0,valor_item:parseFloat(document.getElementById(`li-vitem-${idx}`)?.value)||0});
+    itens.push({categoria:document.getElementById(`li-cat-${idx}`)?.value,fornecedor:'—',valor_ata:parseFloat(document.getElementById(`li-vata-${idx}`)?.value)||0,valor_item:parseFloat(document.getElementById(`li-vitem-${idx}`)?.value)||0});
   });
   itens.push({categoria:'FRETE',fornecedor:'—',valor_ata:0,valor_item:0});
   itens.push({categoria:'GASTOS_ADM',fornecedor:'—',valor_ata:0,valor_item:0});
-  state.licitacoes.push({id:++_nextLicId,ata,orgao,objeto:document.getElementById('lic-objeto').value.trim(),inicio:document.getElementById('lic-inicio').value,fim:document.getElementById('lic-fim').value,status:'ATIVO',itens});
+  state.licitacoes.push({id:++_nextLicId,ata,orgao,objeto:document.getElementById('lic-objeto').value.trim(),contrato:document.getElementById('lic-contrato')?.value.trim()||'',inicio:document.getElementById('lic-inicio').value,fim:document.getElementById('lic-fim').value,status:'ATIVO',itens});
   closeModal('modal-lic');showToast('✅ Licitação criada!');renderLicitacoes();
 }
 
@@ -1398,7 +1486,6 @@ function handleExcelUploadModal(input){
           .map(c=>`<option value="${c}"${c===cat?' selected':''}>${c}</option>`).join('');
         tr.innerHTML=`
           <td><select id="li-cat-${idx}" style="font-size:11px;padding:4px">${catOptions}</select></td>
-          <td><input type="text" id="li-forn-${idx}" placeholder="Fornecedor" value="A definir" style="font-size:11px;padding:4px"></td>
           <td><input type="number" id="li-vata-${idx}" placeholder="0.00" step="0.01" value="${dados.valor_ata.toFixed(2)}" style="font-size:11px;padding:4px" oninput="calcLicPct(${idx})"></td>
           <td><input type="number" id="li-vitem-${idx}" placeholder="0.00" step="0.01" style="font-size:11px;padding:4px" oninput="calcLicPct(${idx})"></td>
           <td id="li-pct-${idx}" style="font-size:11px;color:var(--muted)">—</td>
