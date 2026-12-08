@@ -341,8 +341,17 @@ select option{background:var(--surface2)}
         <div id="lic-container"></div>
         <!-- Simulador -->
         <div class="sim-card">
-          <h3>🧮 Simulador de Viabilidade de Licitação</h3>
-          <p>Analisa se um novo valor de ata é viável com base no histórico de compras. Proposta Ideal = custo médio ÷ 0,6 (lucro 40%)</p>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+            <h3 style="margin:0">🧮 Simulador de Viabilidade de Licitação</h3>
+            <div style="display:flex;gap:8px">
+              <label class="btn btn-ghost btn-sm" style="cursor:pointer;border:1px solid var(--border);font-size:12px" title="Importar planilha para análise item a item">
+                📊 Importar Planilha
+                <input type="file" accept=".xlsx,.xls" style="display:none" onchange="importarSimulador(this)">
+              </label>
+              <button class="btn btn-ghost btn-sm" style="border:1px solid var(--border);font-size:12px" onclick="novaAnaliseSimulador()">🔄 Nova Análise</button>
+            </div>
+          </div>
+          <p style="margin-top:4px">Analisa se um novo valor de ata é viável com base no histórico de compras. Proposta Ideal = custo médio ÷ 0,6 (lucro 40%)</p>
           <div class="form-row" style="margin-bottom:12px">
             <div class="form-group" style="margin-bottom:0">
               <label>Categoria do Item</label>
@@ -440,7 +449,19 @@ select option{background:var(--surface2)}
           <div class="file-drop" onclick="showToast('📸 Selecione as fotos do evento')">📁 Clique para selecionar fotos ou arraste aqui<br><span style="font-size:11px;margin-top:4px;display:block">JPG, PNG — Será gerado PDF e salvo no Drive</span></div>
         </div>
       </div>
-      <div class="detail-card">
+      <!-- Em Cadastramento: tabela de itens; outros status: OCs vinculadas -->
+      <div class="detail-card" id="cad-itens-section" style="display:none">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+          <h3 style="margin:0">📝 Cadastramento de Itens</h3>
+          <button class="btn btn-ghost btn-sm" onclick="addCadItem()">＋ Adicionar Item</button>
+        </div>
+        <table style="width:100%;font-size:12px">
+          <thead><tr><th>Categoria</th><th>Item / Descrição</th><th>Qtd</th><th>Unitário (R$)</th><th>Total</th><th></th></tr></thead>
+          <tbody id="cad-itens-body"></tbody>
+        </table>
+        <div style="font-size:11px;color:var(--muted);margin-top:8px;font-style:italic">* Estes itens serão usados na Proposta Inicial. Após gerar a proposta, as OCs podem ser criadas normalmente.</div>
+      </div>
+      <div class="detail-card" id="oc-section">
         <h3>Ordens de Compra Vinculadas</h3>
         <table style="width:100%"><thead><tr><th>Categoria</th><th>Fornecedor</th><th>Qtd</th><th>Unit.</th><th>Total</th><th>Ata</th><th>% Lucro</th><th>Status</th></tr></thead><tbody id="detail-oc"></tbody></table>
       </div>
@@ -922,11 +943,13 @@ function renderLicitacoes(){
       const subItens=dados.subitens.length>0?`
         <tr id="${subId}" style="display:none"><td colspan="4" style="padding:0">
           <table style="width:100%;font-size:11px;background:rgba(0,0,0,.2)">
-            <thead><tr><th style="padding:6px 12px">Item</th><th>Unidade</th><th>Vl. Ata Unit.</th></tr></thead>
+            <thead><tr><th style="padding:6px 12px">Item</th><th>Unid.</th><th>Qtd</th><th>Vl. Unit. ATA</th><th>Vl. Total ATA</th></tr></thead>
             <tbody>${dados.subitens.map(si=>`<tr>
               <td style="padding:4px 12px;color:var(--muted)">#${si.num||'—'} ${si.nome||''}</td>
               <td style="font-size:10px;color:var(--muted)">${si.unidade||'—'}</td>
-              <td>${brMoney(si.valor_ata||0)}</td>
+              <td style="font-size:11px;color:var(--muted)">${si.qtd||1}</td>
+              <td style="font-size:11px">${brMoney(si.valor_unit||si.valor_ata||0)}</td>
+              <td style="font-weight:600">${brMoney(si.valor_ata||0)}</td>
             </tr>`).join('')}</tbody>
           </table>
         </td></tr>`:'';
@@ -1026,6 +1049,74 @@ function simularLicitacao(){
       <td style="font-size:10px;color:var(--muted)">${oc.qtd>1?`${oc.qtd}x ${brMoney(oc.valor_unit)}`:'unit.'}</td>
     </tr>`;
   }).join('');
+}
+
+function novaAnaliseSimulador(){
+  document.getElementById('sim-categoria').value='';
+  document.getElementById('sim-valor').value='';
+  document.getElementById('sim-result').style.display='none';
+  // Se houver tabela de itens da planilha, limpar
+  const tbl=document.getElementById('sim-planilha-result');
+  if(tbl)tbl.style.display='none';
+  showToast('Simulador limpo para nova análise','var(--muted)');
+}
+
+function importarSimulador(input){
+  const file=input.files[0];if(!file)return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    try{
+      const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
+      // Montar tabela de análise
+      let simRows=[];
+      rows.forEach(row=>{
+        const numItem=row[1];
+        const nome=String(row[2]||'').trim();
+        if(!Number.isFinite(parseFloat(numItem))||!nome||nome.length<3)return;
+        const cat=inferirCategoria(nome);
+        const p6=parseFloat(String(row[6]||'').replace(',','.'));
+        const p7=parseFloat(String(row[7]||'').replace(',','.'));
+        const p8=parseFloat(String(row[8]||'').replace(',','.'));
+        let vUnit=0,vTotal=0,qtd=1;
+        if(!isNaN(p7)&&p7>0&&!isNaN(p8)&&p8>0){qtd=(!isNaN(p6)&&p6>0)?p6:1;vUnit=p7;vTotal=p8;}
+        else if(!isNaN(p6)&&p6>0){vUnit=p6;vTotal=vUnit;}
+        // Comparar com histórico
+        const hist=state.ordens_compra.filter(oc=>oc.categoria===cat);
+        const avg=hist.length>0?hist.map(h=>h.valor).reduce((a,b)=>a+b,0)/hist.length:null;
+        const propIdeal=avg?avg/0.6:null;
+        const lucro=vUnit>0&&avg?(( vUnit-avg)/vUnit*100):null;
+        const viavel=lucro!==null&&lucro>=40;
+        const quase=lucro!==null&&lucro>=20;
+        simRows.push({num:parseInt(numItem),nome,cat,qtd,vUnit,vTotal,avg,propIdeal,lucro,viavel,quase});
+      });
+      // Renderizar resultado
+      let simHtml=document.getElementById('sim-planilha-result');
+      if(!simHtml){
+        simHtml=document.createElement('div');
+        simHtml.id='sim-planilha-result';
+        document.querySelector('.sim-card').appendChild(simHtml);
+      }
+      simHtml.style.display='block';
+      simHtml.innerHTML=`<div style="margin-top:16px;font-size:12px;font-weight:600;color:var(--muted);border-top:1px solid var(--border);padding-top:12px">ANÁLISE ITEM A ITEM — ${file.name} (${simRows.length} itens)</div>
+      <table style="width:100%;font-size:11px;margin-top:8px">
+        <thead><tr><th>#</th><th>Descrição</th><th>Categoria</th><th>Qtd</th><th>Vl. Unit.</th><th>Média Hist.</th><th>Viabilidade</th></tr></thead>
+        <tbody>${simRows.map(r=>`<tr>
+          <td style="color:var(--muted)">${r.num}</td>
+          <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.nome}">${r.nome}</td>
+          <td><span class="cat-pill cat-${r.cat}" style="margin-bottom:0;font-size:9px">${r.cat}</span></td>
+          <td>${r.qtd}</td>
+          <td>${brMoney(r.vUnit)}</td>
+          <td>${r.avg?brMoney(r.avg):'<span style="color:var(--muted)">Sem hist.</span>'}</td>
+          <td>${r.lucro!==null?(r.viavel?'<span style="color:var(--success);font-weight:600">✅ '+r.lucro.toFixed(1)+'%</span>':r.quase?'<span style="color:var(--warning)">⚠️ '+r.lucro.toFixed(1)+'%</span>':'<span style="color:var(--danger)">🔴 '+r.lucro.toFixed(1)+'%</span>'):'<span style="color:var(--muted)">—</span>'}</td>
+        </tr>`).join('')}</tbody>
+      </table>`;
+      showToast(`Análise de ${simRows.length} itens concluída`,'var(--success)');
+    }catch(err){showToast('Erro ao ler planilha: '+err.message,'var(--danger)');}
+  };
+  reader.readAsArrayBuffer(file);
+  input.value='';
 }
 
 // ══════════════════════════
@@ -1158,10 +1249,26 @@ function openDetail(id){
     <div class="lucro-row"><span class="lucro-key" style="color:var(--accent)">Proposta Ideal (÷0,6)</span><span class="lucro-val highlight">${brMoney(luc.proposta_ideal)}</span></div>`;
 
   document.getElementById('relatorios-section').style.display=os.status==='APROVADO'?'block':'none';
-  // Em Cadastramento: esconder lucro e OC; mostrar apenas tabela de itens da OS
-  const isCad=os.status==='EM_CADASTRAMENTO'||os.status==='AGUARDANDO_APROVACAO';
-  document.getElementById('detail-lucro').closest('.detail-col')&&(document.getElementById('detail-lucro').closest('.detail-col').style.display=isCad?'none':'block');
+  // Em Cadastramento: mostrar tabela de itens; demais: OCs vinculadas e lucro
+  const isCad=os.status==='EM_CADASTRAMENTO';
   document.getElementById('detail-lucro').style.display=isCad?'none':'block';
+  document.getElementById('cad-itens-section').style.display=isCad?'block':'none';
+  document.getElementById('oc-section').style.display=isCad?'none':'block';
+  if(isCad){
+    // Renderizar itens cadastrados na OS
+    const cadItens=os.cad_itens||[];
+    document.getElementById('cad-itens-body').innerHTML=cadItens.length===0
+      ?'<tr><td colspan="6" style="color:var(--muted);font-size:12px;padding:12px">Nenhum item cadastrado ainda. Clique em ＋ Adicionar Item.</td></tr>'
+      :cadItens.map((it,i)=>`<tr>
+          <td><span class="cat-pill cat-${it.categoria}" style="margin-bottom:0;font-size:10px">${it.categoria}</span></td>
+          <td style="font-size:12px">${it.descricao}</td>
+          <td style="font-size:12px;color:var(--muted)">${it.qtd}</td>
+          <td style="font-size:12px">${brMoney(it.unit)}</td>
+          <td style="font-weight:600">${brMoney(it.qtd*it.unit)}</td>
+          <td><button class="btn btn-ghost btn-sm" style="color:var(--danger);padding:2px 6px" onclick="removeCadItem(${os.id},${i})">✕</button></td>
+        </tr>`).join('');
+    window._currentOsId=os.id;
+  }
 
   const ocs=state.ordens_compra.filter(oc=>oc.os_id===id);
   document.getElementById('detail-oc').innerHTML=ocs.length===0
@@ -1223,6 +1330,50 @@ function anexarPropostaAceita(id){
   inp.click();
 }
 
+function addCadItem(){
+  const osId=window._currentOsId;
+  if(!osId)return;
+  const os=state.ordens.find(o=>o.id===osId);
+  if(!os)return;
+  if(!os.cad_itens)os.cad_itens=[];
+  const catOpts=Array.from(new Set(state.catalogo_itens.map(i=>i.categoria))).sort();
+  const catSelect=catOpts.length>0?catOpts.map(c=>`<option>${c}</option>`).join(''):'<option>ALIMENTACAO</option><option>LOCACAO</option><option>SERVICOS</option>';
+  const idx=os.cad_itens.length;
+  os.cad_itens.push({categoria:catOpts[0]||'OUTROS',descricao:'',qtd:1,unit:0});
+  const tbody=document.getElementById('cad-itens-body');
+  const tr=document.createElement('tr');
+  tr.id='cad-row-'+idx;
+  tr.innerHTML=`
+    <td><select class="form-control" style="font-size:11px;padding:2px 4px" onchange="setCadField(${osId},${idx},'categoria',this.value)">${catSelect}</select></td>
+    <td><input class="form-control" style="font-size:11px;padding:2px 4px" placeholder="Descricao do item" oninput="setCadField(${osId},${idx},'descricao',this.value)"></td>
+    <td><input class="form-control" type="number" min="1" value="1" style="font-size:11px;padding:2px 4px;width:60px" oninput="setCadField(${osId},${idx},'qtd',parseFloat(this.value)||1)"></td>
+    <td><input class="form-control" type="number" min="0" step="0.01" placeholder="0,00" style="font-size:11px;padding:2px 4px;width:90px" oninput="setCadField(${osId},${idx},'unit',parseFloat(this.value)||0)"></td>
+    <td id="cad-total-${idx}" style="font-weight:600;font-size:12px">R$ 0,00</td>
+    <td><button class="btn btn-ghost btn-sm" style="color:var(--danger);padding:2px 6px" onclick="removeCadItem(${osId},${idx})">x</button></td>`;
+  tbody.appendChild(tr);
+  // Remover mensagem vazia se existir
+  const empty=tbody.querySelector('td[colspan="6"]');
+  if(empty)empty.closest('tr').remove();
+}
+
+function setCadField(osId,idx,field,val){
+  const os=state.ordens.find(o=>o.id===osId);
+  if(!os||!os.cad_itens||!os.cad_itens[idx])return;
+  os.cad_itens[idx][field]=val;
+  if(field==='qtd'||field==='unit'){
+    const it=os.cad_itens[idx];
+    const totalEl=document.getElementById('cad-total-'+idx);
+    if(totalEl)totalEl.textContent=brMoney(it.qtd*it.unit);
+  }
+}
+
+function removeCadItem(osId,idx){
+  const os=state.ordens.find(o=>o.id===osId);
+  if(!os||!os.cad_itens)return;
+  os.cad_itens.splice(idx,1);
+  openDetail(osId);
+}
+
 function avancarStatus(id){
   const os=state.ordens.find(o=>o.id===id);if(!os||!NEXT_STATUS[os.status])return;
   const novoStatus=NEXT_STATUS[os.status];
@@ -1251,6 +1402,16 @@ function gerarProposta(id,tipo){
   const titulo=tipo==='inicial'?'PROPOSTA INICIAL':tipo==='final'?'PROPOSTA FINAL':'RELATÓRIO DE PRODUÇÃO';
   showToast(`📄 ${titulo} gerada — ${os.numero} | Proposta: ${brMoney(luc.proposta)}`,'var(--info)');
   os.logs.push({acao:`${titulo} gerada`,user:'Ana Dias',dt:nowDt()});
+  // Após gerar Proposta Inicial, voltar ao modo normal (mostrar OC section)
+  if(tipo==='inicial'){
+    const cadSec=document.getElementById('cad-itens-section');
+    const ocSec=document.getElementById('oc-section');
+    const lucroEl=document.getElementById('detail-lucro');
+    if(cadSec)cadSec.style.display='none';
+    if(ocSec)ocSec.style.display='block';
+    if(lucroEl)lucroEl.style.display='block';
+    showToast('Proposta Inicial gerada. Adicione OCs normalmente.','var(--success)');
+  }
 }
 
 function gerarNF(id){
@@ -1544,12 +1705,31 @@ function importarDoPlanilha(wb,nomeArquivo){
       const detalhamento=String(row[3]||'').trim();
       const unidade=String(row[4]||'').trim()||String(row[5]||'').trim();
 
-      // Valor unitário: col G (índice 6)
-      let vUnit=0;
-      const rawVal=row[6];
-      if(rawVal!==''&&rawVal!==undefined){
-        const parsed=parseFloat(String(rawVal).replace(',','.'));
-        if(!isNaN(parsed))vUnit=parsed;
+      // Tentar ler quantidade e valor total da planilha
+      // Formato MEC: col5=unidade, col6=qtd, col7=vUnit, col8=vTotal
+      // Fallback: col4=unidade, col5=qtd(pode ser vazio), col6=vUnit
+      let vUnit=0, vTotal=0, qtd=1;
+
+      // Detectar formato: se col6 é número e col7 também, provavelmente col6=qtd, col7=vUnit, col8=vTotal
+      const raw6=row[6], raw7=row[7], raw8=row[8];
+      const p6=parseFloat(String(raw6||'').replace(',','.'));
+      const p7=parseFloat(String(raw7||'').replace(',','.'));
+      const p8=parseFloat(String(raw8||'').replace(',','.'));
+
+      if(!isNaN(p7)&&p7>0&&!isNaN(p8)&&p8>0){
+        // Formato extendido: col6=qtd, col7=vUnit, col8=vTotal
+        qtd=(!isNaN(p6)&&p6>0)?p6:1;
+        vUnit=p7;
+        vTotal=p8;
+      } else if(!isNaN(p6)&&p6>0){
+        // Formato simples: col6=vUnit
+        vUnit=p6;
+        // Tentar qtd em col4 ou col5 se forem numéricos
+        const p4=parseFloat(String(row[4]||'').replace(',','.'));
+        const p5=parseFloat(String(row[5]||'').replace(',','.'));
+        if(!isNaN(p5)&&p5>0&&isNaN(p4)){qtd=p5;}
+        else if(!isNaN(p4)&&p4>0&&String(row[4]).length<8){qtd=p4;}
+        vTotal=vUnit*qtd;
       }
 
       if(Number.isFinite(parseFloat(numItem))&&nome&&nome.length>3&&nome.length<200&&!nome.toUpperCase().includes('TIPO DE SERV')){
@@ -1561,6 +1741,8 @@ function importarDoPlanilha(wb,nomeArquivo){
           detalhamento:detalhamento.substring(0,300),
           unidade,
           valor_unit:vUnit,
+          valor_total:vTotal||vUnit,
+          qtd,
           categoria:cat,
           lote,
           secao:secaoAtual
@@ -1580,14 +1762,17 @@ function importarDoPlanilha(wb,nomeArquivo){
   const jaExiste=state.licitacoes.find(l=>l.ata===nomeBase||l._fonte===nomeArquivo);
   if(!jaExiste && itens.length>0){
     // Montar itens da licitação a partir do catálogo
+    // valor_ata = valor total do item na ata (valor_unit * qtd)
     const licItens=itens.map(it=>({
       categoria:it.categoria,
       fornecedor:'A definir',
-      valor_ata:it.valor_unit,
+      valor_ata:it.valor_total||it.valor_unit,
       valor_item:0,
       num:it.num,
       nome:it.nome,
-      unidade:it.unidade
+      unidade:it.unidade,
+      qtd:it.qtd||1,
+      valor_unit:it.valor_unit
     }));
     licItens.push({categoria:'FRETE',fornecedor:'—',valor_ata:0,valor_item:0});
     licItens.push({categoria:'GASTOS_ADM',fornecedor:'—',valor_ata:0,valor_item:0});
