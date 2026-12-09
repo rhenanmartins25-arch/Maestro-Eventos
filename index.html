@@ -943,13 +943,12 @@ function renderLicitacoes(){
       const subItens=dados.subitens.length>0?`
         <tr id="${subId}" style="display:none"><td colspan="4" style="padding:0">
           <table style="width:100%;font-size:11px;background:rgba(0,0,0,.2)">
-            <thead><tr><th style="padding:6px 12px">Item</th><th>Unid.</th><th>Qtd</th><th>Vl. Unit. ATA</th><th>Vl. Total ATA</th></tr></thead>
+            <thead><tr><th style="padding:6px 12px">Item</th><th>Unid.</th><th>Qtd</th><th>Vl. Unit. ATA</th></tr></thead>
             <tbody>${dados.subitens.map(si=>`<tr>
               <td style="padding:4px 12px;color:var(--muted)">#${si.num||'—'} ${si.nome||''}</td>
               <td style="font-size:10px;color:var(--muted)">${si.unidade||'—'}</td>
               <td style="font-size:11px;color:var(--muted)">${si.qtd||1}</td>
-              <td style="font-size:11px">${brMoney(si.valor_unit||si.valor_ata||0)}</td>
-              <td style="font-weight:600">${brMoney(si.valor_ata||0)}</td>
+              <td style="font-weight:600">${brMoney(si.valor_unit||0)}</td>
             </tr>`).join('')}</tbody>
           </table>
         </td></tr>`:'';
@@ -1845,7 +1844,10 @@ function filtrarCatalogo(q){
         <div class="catalogo-nome">${it.nome}</div>
         <div style="font-size:10px;color:var(--muted)">${it.unidade} · <span class="cat-pill cat-${it.categoria}" style="margin:0;padding:1px 6px;font-size:9px">${it.categoria}</span></div>
       </div>
-      <div class="catalogo-val">${it.valor_unit>0?brMoney(it.valor_unit):'—'}</div>
+      <div style="display:flex;gap:16px;align-items:center">
+        ${(it.qtd&&it.qtd>1)?`<div style="font-size:11px;color:var(--muted)">Qtd: <span style="color:var(--text-primary);font-weight:600">${it.qtd}</span></div>`:''}
+        <div class="catalogo-val">${it.valor_unit>0?brMoney(it.valor_unit):'—'}</div>
+      </div>
     </div>`).join('');
 
   if(state.catalogo_itens.length>50&&query.trim()===''){
