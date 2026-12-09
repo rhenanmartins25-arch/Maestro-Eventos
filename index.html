@@ -270,7 +270,12 @@ select option{background:var(--surface2)}
           <div id="dash-workload"></div>
         </div>
         <div class="chart-card" style="margin-bottom:20px">
-          <h3>⏰ OS por Proximidade do Evento</h3>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <h3 style="margin:0">⏰ OS por Proximidade do Evento</h3>
+            <select id="prox-filtro-resp" onchange="renderDashboard()" style="font-size:11px;padding:4px 8px;background:var(--surface-2);color:var(--text-primary);border:1px solid var(--border);border-radius:6px;cursor:pointer">
+              <option value="">Todos os responsáveis</option>
+            </select>
+          </div>
           <div id="dash-timeline"></div>
         </div>
       </div>
@@ -787,10 +792,23 @@ function renderDashboard(){
       </div>`).join('');
 
   // Timeline por proximidade — ordena OS ativas por data evento
-  const ativas=state.ordens.filter(o=>STATUS_COM_PRAZO.includes(o.status)&&o.data)
+  const todasAtivas=state.ordens.filter(o=>STATUS_COM_PRAZO.includes(o.status)&&o.data)
     .sort((a,b)=>new Date(a.data)-new Date(b.data));
+
+  // Popular select de responsáveis
+  const selResp=document.getElementById('prox-filtro-resp');
+  if(selResp){
+    const respAtual=selResp.value;
+    const resps=Array.from(new Set(todasAtivas.map(o=>o.comprador||'—').filter(r=>r&&r!=='—'))).sort();
+    selResp.innerHTML='<option value="">Todos os responsáveis</option>'+resps.map(r=>`<option value="${r}"${r===respAtual?' selected':''}>${r}</option>`).join('');
+  }
+
+  // Aplicar filtro
+  const filtroResp=selResp?selResp.value:'';
+  const ativas=filtroResp?todasAtivas.filter(o=>o.comprador===filtroResp):todasAtivas;
+
   document.getElementById('dash-timeline').innerHTML=ativas.length===0
-    ?'<div style="color:var(--muted);font-size:12px;padding:8px">Nenhuma OS com prazo registrado</div>'
+    ?'<div style="color:var(--muted);font-size:12px;padding:8px">Nenhuma OS encontrada'+(filtroResp?' para '+filtroResp:'')+'</div>'
     :`<table style="width:100%;font-size:12px"><thead><tr><th>Nº OS</th><th>Evento</th><th>Data</th><th>Responsável</th><th>Status</th><th>Prazo</th></tr></thead><tbody>
       ${ativas.map(o=>`<tr>
         <td><span class="link" onclick="openDetail(${o.id})">${o.numero}</span></td>
