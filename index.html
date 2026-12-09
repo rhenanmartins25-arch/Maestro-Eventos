@@ -281,10 +281,20 @@ select option{background:var(--surface2)}
       </div>
 
       <!-- KANBAN -->
-      <div class="screen" id="screen-kanban"><div class="kanban" id="kanban-board"></div></div>
+      <div class="screen" id="screen-kanban">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:16px 20px 0">
+          <h2 style="margin:0;font-size:16px;font-weight:600">Kanban — Ordens de Serviço</h2>
+          <button class="btn btn-primary btn-sm" onclick="openNovaOS()">＋ Nova OS</button>
+        </div>
+        <div class="kanban" id="kanban-board"></div>
+      </div>
 
       <!-- ORDENS -->
       <div class="screen" id="screen-ordens">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:0 0 12px">
+          <h2 style="margin:0;font-size:16px;font-weight:600">Ordens de Serviço</h2>
+          <button class="btn btn-primary btn-sm" onclick="openNovaOS()">＋ Nova OS</button>
+        </div>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Nº OS</th><th>Evento</th><th>Data</th><th>Prazo</th><th>Cliente</th><th>Produtor</th><th>Comprador</th><th>Status</th><th></th></tr></thead>
@@ -1212,7 +1222,19 @@ document.querySelectorAll('.modal-bg').forEach(m=>{m.addEventListener('click',e=
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.modal-bg.open').forEach(m=>m.classList.remove('open'));});
 
 // ── Nova OS ──
-function openNovaOS(){openModal('modal-os');}
+function openNovaOS(){
+  // Popular select de contratos com licitações ativas
+  const sel=document.getElementById('f-contrato');
+  if(sel){
+    const lics=state.licitacoes.filter(l=>l.status==='ATIVO'||!l.status);
+    sel.innerHTML='<option value="">Selecione...</option>'+lics.map(l=>`<option value="${l.ata}">${l.ata}${l.orgao?' — '+l.orgao:''}</option>`).join('');
+  }
+  // Limpar campos
+  ['f-titulo','f-data','f-local','f-cliente','f-desc','f-proposta'].forEach(id=>{
+    const el=document.getElementById(id);if(el)el.value='';
+  });
+  openModal('modal-os');
+}
 function salvarOS(){
   const titulo=document.getElementById('f-titulo').value.trim();
   const data=document.getElementById('f-data').value;
@@ -1228,8 +1250,12 @@ function salvarOS(){
     status:'EM_CADASTRAMENTO',logs:[{acao:'OS criada',user:'Ana Dias',dt:nowDt()}]});
   closeModal('modal-os');
   ['f-titulo','f-data','f-local','f-cliente','f-desc','f-proposta'].forEach(x=>document.getElementById(x).value='');
-  showToast('✅ OS criada!');
+  document.getElementById('f-contrato').value='';
+  showToast('✅ OS criada com sucesso!','var(--success)');
+  // Atualizar todas as telas relevantes
   renderDashboard();
+  renderKanban();
+  renderOrdens();
 }
 
 // ── Detalhe OS ──
