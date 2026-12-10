@@ -426,11 +426,11 @@ select option{background:var(--surface2)}
       <div class="screen" id="screen-usuarios">
         <div class="section-header">
           <h2>👤 Usuários e Perfis</h2>
-          <span style="font-size:12px;color:var(--muted)">Novos usuários: Supabase → Authentication → Users → Add user</span>
+          <button class="btn btn-primary btn-sm" onclick="openNovoUsuario()">＋ Novo usuário</button>
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Ativo</th></tr></thead>
+            <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Ativo</th><th></th></tr></thead>
             <tbody id="usuarios-body"></tbody>
           </table>
         </div>
@@ -604,6 +604,31 @@ select option{background:var(--surface2)}
 </div>
 
 <!-- Nova Licitação -->
+<div class="modal-bg" id="modal-user">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-header"><span class="modal-title">👤 Novo usuário</span><button class="modal-close" onclick="closeModal('modal-user')">✕</button></div>
+    <div class="modal-body">
+     <div id="nu-result" style="display:none">
+       <div style="color:var(--success);font-weight:600;margin-bottom:10px">✅ Usuário criado</div>
+       <div style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px;font-size:13px;line-height:1.8">
+         <div>E-mail: <b id="nu-r-email"></b></div><div>Senha: <b id="nu-r-senha"></b></div><div>Perfil: <b id="nu-r-perfil"></b></div></div>
+       <div style="font-size:11px;color:var(--muted);margin-top:10px">Copie e envie para a pessoa agora. Por segurança, a senha não é exibida novamente.</div>
+       <button class="btn btn-ghost btn-sm" style="margin-top:10px" onclick="copiarCredenciais()">📋 Copiar e-mail e senha</button>
+     </div>
+     <div id="nu-form">
+      <div class="form-group"><label>Nome</label><input id="nu-nome" placeholder="Nome completo"></div>
+      <div class="form-group"><label>E-mail</label><input id="nu-email" type="email" placeholder="usuario@empresa.com"></div>
+      <div class="form-group"><label>Perfil</label>
+        <select id="nu-perfil"><option value="produtor">Produtor</option><option value="comprador">Comprador</option><option value="financeiro">Financeiro</option><option value="administrador">Administrador</option></select></div>
+      <div class="form-group"><label>Senha provisória (mín. 8 caracteres)</label>
+        <div style="display:flex;gap:8px"><input id="nu-senha" type="text" placeholder="Senha inicial"><button class="btn btn-ghost btn-sm" type="button" onclick="gerarSenhaUsuario()" style="white-space:nowrap">🎲 Gerar</button></div></div>
+      <div style="font-size:11px;color:var(--muted)">Passe o e-mail e a senha para a pessoa. Ela entra direto, sem confirmar e-mail.</div>
+     </div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-user')">Fechar</button><button class="btn btn-primary" id="nu-btn" onclick="criarUsuario()">Criar usuário</button></div>
+  </div>
+</div>
+
 <div class="modal-bg" id="modal-lic">
   <div class="modal" style="max-width:720px">
     <div class="modal-header"><span class="modal-title">📜 Nova Licitação</span><button class="modal-close" onclick="closeModal('modal-lic')">✕</button></div>
@@ -727,7 +752,7 @@ const PERM_ONCLICK=[
   ['openNovoForn(','editarForn'],['editarForn(','editarForn'],
   ['openNovaLic(','editarLic'],['editarLicInfo(','editarLic'],["excel-upload')",'editarLic'],["excel-upload-modal')",'editarLic'],
   ['addCadItem(','editarCad'],['removeCadItem(','editarCad'],
-  ['voltarStatus(','voltarOS'],['gerarNF(','gerarNF'],['anexarPropostaAceita(','anexarProposta'],['gerarProposta(','gerarProposta']
+  ['openNovoUsuario(','gerenciarUsuarios'],['redefinirSenhaUsuario(','gerenciarUsuarios'],['voltarStatus(','voltarOS'],['gerarNF(','gerarNF'],['anexarPropostaAceita(','anexarProposta'],['gerarProposta(','gerarProposta']
 ];
 let currentUser=null;
 const usuarioNome=()=>currentUser?currentUser.nome:'—';
@@ -842,8 +867,72 @@ async function renderUsuarios(){
       <td style="color:var(--muted)">${u.email||''}</td>
       <td><select ${eu?'disabled title="Você não pode alterar o próprio perfil"':''} onchange="salvarUsuario('${u.id}',{perfil:this.value||null})">${opts}</select></td>
       <td><input type="checkbox" style="width:auto" ${u.ativo?'checked':''} ${eu?'disabled':''} onchange="salvarUsuario('${u.id}',{ativo:this.checked})"></td>
+      <td><button class="btn btn-ghost btn-sm" onclick="redefinirSenhaUsuario('${u.id}')">🔑 Senha</button></td>
     </tr>`;
-  }).join('')||'<tr><td colspan="4" style="color:var(--muted)">Nenhum usuário.</td></tr>';
+  }).join('')||'<tr><td colspan="5" style="color:var(--muted)">Nenhum usuário.</td></tr>';
+}
+
+async function chamarAdminUsers(payload){
+  if(!sb)return{error:'Sem conexão'};
+  const {data,error}=await sb.functions.invoke('admin-users',{body:payload});
+  if(error){
+    let msg=error.message||'Falha ao chamar o servidor';
+    try{if(error.context&&error.context.json){const j=await error.context.json();if(j&&j.error)msg=j.error;}}catch(e){}
+    if(/Failed to send|not found|404|FunctionsFetchError/i.test(msg))msg='A função admin-users ainda não foi publicada no Supabase.';
+    return{error:msg};
+  }
+  if(data&&data.error)return{error:data.error};
+  return{data};
+}
+function gerarSenhaUsuario(){
+  const c='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  const a=new Uint32Array(10);crypto.getRandomValues(a);
+  document.getElementById('nu-senha').value=Array.from(a,x=>c[x%c.length]).join('')+'7';
+}
+function openNovoUsuario(){
+  if(!can('gerenciarUsuarios'))return deny();
+  ['nu-nome','nu-email','nu-senha'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('nu-perfil').value='produtor';
+  gerarSenhaUsuario();
+  document.getElementById('nu-result').style.display='none';
+  document.getElementById('nu-form').style.display='block';
+  document.getElementById('nu-btn').style.display='inline-flex';
+  openModal('modal-user');
+}
+async function criarUsuario(){
+  if(!can('gerenciarUsuarios'))return deny();
+  const nome=document.getElementById('nu-nome').value.trim();
+  const email=document.getElementById('nu-email').value.trim();
+  const perfil=document.getElementById('nu-perfil').value;
+  const senha=document.getElementById('nu-senha').value;
+  if(!nome||!email){showToast('⚠️ Informe nome e e-mail','var(--warning)');return;}
+  if(senha.length<8){showToast('⚠️ A senha precisa ter pelo menos 8 caracteres','var(--warning)');return;}
+  const btn=document.getElementById('nu-btn');btn.disabled=true;btn.textContent='Criando...';
+  const r=await chamarAdminUsers({acao:'criar',nome,email,perfil,senha});
+  btn.disabled=false;btn.textContent='Criar usuário';
+  if(r.error){showToast('🔴 '+r.error,'var(--danger)');return;}
+  document.getElementById('nu-r-email').textContent=email;
+  document.getElementById('nu-r-senha').textContent=senha;
+  document.getElementById('nu-r-perfil').textContent=PERFIS[perfil];
+  document.getElementById('nu-form').style.display='none';
+  document.getElementById('nu-result').style.display='block';
+  document.getElementById('nu-btn').style.display='none';
+  showToast('✅ Usuário criado','var(--success)');
+  await renderUsuarios();popularResponsaveis();
+}
+function copiarCredenciais(){
+  const t='Maestro Eventos\nE-mail: '+document.getElementById('nu-r-email').textContent+'\nSenha: '+document.getElementById('nu-r-senha').textContent;
+  (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>showToast('📋 Copiado')).catch(()=>showToast('Selecione e copie manualmente','var(--warning)'));
+}
+async function redefinirSenhaUsuario(id){
+  if(!can('gerenciarUsuarios'))return deny();
+  const u=state.usuarios.find(x=>x.id===id);if(!u)return;
+  const senha=prompt('Nova senha para '+u.nome+' (mínimo 8 caracteres):');
+  if(senha===null)return;
+  if(senha.length<8){showToast('⚠️ A senha precisa ter pelo menos 8 caracteres','var(--warning)');return;}
+  const r=await chamarAdminUsers({acao:'redefinir_senha',user_id:id,senha});
+  if(r.error){showToast('🔴 '+r.error,'var(--danger)');return;}
+  showToast('✅ Senha de '+u.nome+' redefinida','var(--success)');
 }
 async function salvarUsuario(id,patch){
   if(!can('gerenciarUsuarios'))return deny();
