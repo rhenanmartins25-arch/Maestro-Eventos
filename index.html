@@ -203,6 +203,14 @@ select option{background:var(--surface2)}
 .price-hist-table th{padding:7px 10px;text-align:left;font-size:10px;font-weight:600;color:var(--muted);border-bottom:1px solid var(--border)}
 .price-hist-table td{padding:7px 10px;border-bottom:1px solid rgba(46,51,80,.3)}
 .emergency-tag{background:rgba(239,68,68,.1);color:var(--danger);font-size:9px;padding:1px 5px;border-radius:6px;font-weight:600;margin-left:4px}
+.perm-hide{display:none!important}
+#login-screen{position:fixed;inset:0;background:var(--bg);z-index:3000;display:none;align-items:center;justify-content:center;padding:20px}
+.login-card{width:100%;max-width:380px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:32px 28px}
+.login-card h1{font-size:20px;margin-bottom:4px}
+.login-card .sub{font-size:12px;color:var(--muted);margin-bottom:22px}
+.login-err{display:none;background:rgba(239,68,68,.12);color:var(--danger);border-radius:8px;padding:9px 12px;font-size:12px;margin-bottom:14px}
+.login-ok{background:rgba(245,158,11,.12);color:var(--warning)}
+.perfil-tag{display:inline-block;font-size:10px;font-weight:600;padding:2px 8px;border-radius:10px;background:rgba(99,102,241,.15);color:var(--accent)}
 .toast{position:fixed;bottom:24px;right:24px;background:var(--surface);border:1px solid var(--success);border-radius:10px;padding:12px 18px;font-size:13px;font-weight:500;z-index:999;transform:translateY(80px);opacity:0;transition:transform .3s,opacity .3s;box-shadow:0 8px 32px rgba(0,0,0,.4);max-width:340px}
 .toast.show{transform:translateY(0);opacity:1}
 ::-webkit-scrollbar{width:5px;height:5px}
@@ -213,6 +221,20 @@ select option{background:var(--surface2)}
 </style>
 </head>
 <body>
+<div id="login-screen">
+  <div class="login-card">
+    <h1>🎪 Maestro Eventos</h1>
+    <div class="sub">Entre com seu e-mail e senha</div>
+    <div class="login-err" id="login-err"></div>
+    <div id="login-form">
+      <div class="form-group"><label>E-mail</label><input type="email" id="login-email" autocomplete="username" placeholder="voce@empresa.com" onkeydown="if(event.key==='Enter')fazerLogin()"></div>
+      <div class="form-group"><label>Senha</label><input type="password" id="login-senha" autocomplete="current-password" placeholder="••••••••" onkeydown="if(event.key==='Enter')fazerLogin()"></div>
+      <button class="btn btn-primary" id="login-btn" style="width:100%;justify-content:center;margin-top:6px" onclick="fazerLogin()">Entrar</button>
+      <div style="font-size:11px;color:var(--muted);margin-top:14px;text-align:center">Esqueceu a senha? Peça ao administrador para redefinir.</div>
+    </div>
+    <button class="btn btn-ghost" id="login-sair" style="display:none;width:100%;justify-content:center;margin-top:6px" onclick="sairDoSistema()">Sair</button>
+  </div>
+</div>
 <div class="layout">
   <aside class="sidebar">
     <div class="logo">
@@ -228,22 +250,24 @@ select option{background:var(--surface2)}
       <div class="nav-item" onclick="go('fornecedores')"><span class="ico">🏢</span> Fornecedores</div>
       <div class="nav-section">Configuração</div>
       <div class="nav-item" onclick="go('licitacoes')"><span class="ico">📜</span> Licitações</div>
+      <div class="nav-item" onclick="go('usuarios')"><span class="ico">👤</span> Usuários</div>
       <div class="nav-section restricted">🔒 Financeiro</div>
       <div class="nav-item restricted-item" onclick="go('compras')"><span class="ico">🛒</span> Compras / OC</div>
       <div class="nav-item restricted-item" onclick="go('analise')"><span class="ico">📈</span> Análise de Lucro</div>
     </nav>
     <div class="user-box" style="position:relative">
       <div class="user-pill" style="cursor:pointer" onclick="toggleUserPopup()" title="Ver minhas OS ativas">
-        <div class="user-avatar" id="user-avatar">AD</div>
+        <div class="user-avatar" id="user-avatar">?</div>
         <div class="user-info">
-          <div class="user-name" id="user-name">Ana Dias</div>
-          <div class="user-role" id="user-role">ADM / Financeiro</div>
+          <div class="user-name" id="user-name">—</div>
+          <div class="user-role" id="user-role"></div>
         </div>
         <span style="font-size:10px;color:var(--muted);margin-left:4px">▲</span>
       </div>
       <div id="user-popup" style="display:none;position:absolute;bottom:52px;left:0;width:260px;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.4);z-index:9999;padding:12px">
         <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:8px">📋 Minhas OS Ativas</div>
         <div id="user-popup-os"></div>
+        <button class="btn btn-ghost btn-sm" style="width:100%;justify-content:center;margin-top:10px" onclick="sairDoSistema()">⎋ Sair</button>
       </div>
     </div>
   </aside>
@@ -395,6 +419,20 @@ select option{background:var(--surface2)}
               <tbody id="sim-hist-body"></tbody></table>
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- USUÁRIOS -->
+      <div class="screen" id="screen-usuarios">
+        <div class="section-header">
+          <h2>👤 Usuários e Perfis</h2>
+          <span style="font-size:12px;color:var(--muted)">Novos usuários: Supabase → Authentication → Users → Add user</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Ativo</th></tr></thead>
+            <tbody id="usuarios-body"></tbody>
+          </table>
         </div>
       </div>
 
@@ -629,7 +667,7 @@ const IMPOSTO_DF=0.155;
 // Status a partir dos quais mostramos countdown de dias
 const STATUS_COM_PRAZO=['EM_COTACAO','APROVADO','EM_PRODUCAO'];
 
-const state={ordens:[],ordens_compra:[],fornecedores:[],catalogo_itens:[],licitacoes:[]};
+const state={ordens:[],ordens_compra:[],fornecedores:[],catalogo_itens:[],licitacoes:[],usuarios:[]};
 
 // ══════════════════════════
 //  SUPABASE (persistência)
@@ -662,6 +700,159 @@ const toLic=r=>{const l={id:r.id,ata:r.ata,orgao:r.orgao||'',objeto:r.objeto||''
   status:r.status||'ATIVO',itens:Array.isArray(r.itens)?r.itens:[]};
   if(r.fonte){l._fonte=r.fonte;l._catalogo=true;} return l;};
 
+
+// ══════════════════════════
+//  LOGIN / PERFIS / PERMISSÕES
+// ══════════════════════════
+const PERFIS={administrador:'Administrador',produtor:'Produtor',comprador:'Comprador',financeiro:'Financeiro'};
+const ADM='administrador',PROD='produtor',COMP='comprador',FIN='financeiro';
+// >>> Ajuste aqui quem pode o quê (a regra de gravação no banco está em maestro_auth.sql) <<<
+const PERMISSOES={
+  telas:{
+    administrador:['dashboard','kanban','ordens','fornecedores','licitacoes','compras','analise','usuarios'],
+    produtor:['dashboard','kanban','ordens','licitacoes'],
+    comprador:['dashboard','kanban','ordens','fornecedores','licitacoes','compras'],
+    financeiro:['dashboard','kanban','ordens','compras','analise']
+  },
+  acoes:{
+    criarOS:[ADM,PROD], editarCad:[ADM,PROD], gerarProposta:[ADM,PROD,FIN], anexarProposta:[ADM,PROD],
+    criarOC:[ADM,COMP], editarForn:[ADM,COMP], editarLic:[ADM], voltarOS:[ADM], gerarNF:[ADM,FIN],
+    verLucro:[ADM,FIN], gerenciarUsuarios:[ADM]
+  },
+  // quem pode avançar a OS a partir de cada status
+  avancar:{EM_CADASTRAMENTO:[ADM,PROD],AGUARDANDO_APROVACAO:[ADM,PROD],EM_COTACAO:[ADM,FIN],APROVADO:[ADM,PROD]}
+};
+const PERM_ONCLICK=[
+  ['openNovaOS(','criarOS'],['openNovaOC(','criarOC'],['confirmarOC(','criarOC'],
+  ['openNovoForn(','editarForn'],['editarForn(','editarForn'],
+  ['openNovaLic(','editarLic'],['editarLicInfo(','editarLic'],["excel-upload')",'editarLic'],["excel-upload-modal')",'editarLic'],
+  ['addCadItem(','editarCad'],['removeCadItem(','editarCad'],
+  ['voltarStatus(','voltarOS'],['gerarNF(','gerarNF'],['anexarPropostaAceita(','anexarProposta'],['gerarProposta(','gerarProposta']
+];
+let currentUser=null;
+const usuarioNome=()=>currentUser?currentUser.nome:'—';
+const podeTela=t=>!!currentUser&&(PERMISSOES.telas[currentUser.perfil]||[]).includes(t);
+const can=a=>!!currentUser&&(PERMISSOES.acoes[a]||[]).includes(currentUser.perfil);
+const canAvancar=os=>!!currentUser&&(PERMISSOES.avancar[os.status]||[]).includes(currentUser.perfil);
+function deny(){showToast('🔒 Seu perfil não tem permissão para esta ação','var(--danger)');return false;}
+
+function showLogin(msg,pendente){
+  document.getElementById('login-screen').style.display='flex';
+  const err=document.getElementById('login-err');
+  if(msg){err.textContent=msg;err.style.display='block';err.classList.toggle('login-ok',!!pendente);}else err.style.display='none';
+  document.getElementById('login-form').style.display=pendente?'none':'block';
+  document.getElementById('login-sair').style.display=pendente?'flex':'none';
+  const b=document.getElementById('login-btn');if(b){b.disabled=false;b.textContent='Entrar';}
+}
+function hideLogin(){document.getElementById('login-screen').style.display='none';}
+
+async function fazerLogin(){
+  if(!sb){showLogin('Não foi possível conectar ao servidor.');return;}
+  const email=document.getElementById('login-email').value.trim();
+  const senha=document.getElementById('login-senha').value;
+  if(!email||!senha){showLogin('Informe e-mail e senha.');return;}
+  const b=document.getElementById('login-btn');b.disabled=true;b.textContent='Entrando...';
+  const {data,error}=await sb.auth.signInWithPassword({email,password:senha});
+  if(error){showLogin('E-mail ou senha inválidos.');return;}
+  document.getElementById('login-senha').value='';
+  await iniciarSessao(data.user);
+}
+async function sairDoSistema(){
+  try{if(sb)await sb.auth.signOut();}catch(e){}
+  location.reload();
+}
+async function iniciarSessao(user){
+  const {data:prof,error}=await sb.from('profiles').select('*').eq('id',user.id).single();
+  if(error||!prof){showLogin('Não foi possível carregar seu perfil. Tente novamente.');return;}
+  if(!prof.ativo||!prof.perfil){
+    showLogin('Seu acesso ainda não foi liberado. Peça ao administrador para definir seu perfil.',true);return;
+  }
+  currentUser={id:prof.id,nome:prof.nome,email:prof.email,perfil:prof.perfil};
+  hideLogin();
+  document.getElementById('user-name').textContent=currentUser.nome;
+  document.getElementById('user-role').textContent=PERFIS[currentUser.perfil];
+  document.getElementById('user-avatar').textContent=currentUser.nome.split(' ').filter(Boolean).slice(0,2).map(x=>x[0].toUpperCase()).join('')||'?';
+  aplicarPermissoesUI();
+  await loadAll();
+  popularResponsaveis();
+  go('dashboard');
+}
+function aplicarPermissoesUI(){
+  if(!currentUser)return;
+  // menu por tela
+  let secao=null,visiveis=0;
+  const fecha=()=>{if(secao)secao.classList.toggle('perm-hide',visiveis===0);};
+  document.querySelectorAll('.nav > *').forEach(el=>{
+    if(el.classList.contains('nav-section')){fecha();secao=el;visiveis=0;return;}
+    const m=(el.getAttribute('onclick')||'').match(/go\('(\w+)'\)/);
+    const ok=m?podeTela(m[1]):true;
+    el.classList.toggle('perm-hide',!ok);
+    if(ok)visiveis++;
+  });
+  fecha();
+  // botões por ação
+  document.querySelectorAll('[onclick]').forEach(el=>{
+    if(el.closest('.nav'))return;
+    const oc=el.getAttribute('onclick')||'';
+    let ok=true;
+    const m=oc.match(/avancarStatus\((\d+)\)/);
+    if(m){const os=state.ordens.find(o=>o.id===+m[1]);ok=!os||canAvancar(os);}
+    else for(const [sub,acao] of PERM_ONCLICK){if(oc.includes(sub)){ok=can(acao);break;}}
+    el.classList.toggle('perm-hide',!ok);
+  });
+}
+let _permRaf=null;
+new MutationObserver(()=>{cancelAnimationFrame(_permRaf);_permRaf=requestAnimationFrame(aplicarPermissoesUI);})
+  .observe(document.body,{childList:true,subtree:true});
+
+function aplicarPermissoesDetalhe(os){
+  const lucro=document.getElementById('detail-lucro');
+  if(lucro&&!can('verLucro'))lucro.style.display='none';
+  if(!can('editarCad')){
+    document.querySelectorAll('#cad-itens-section input,#cad-itens-section select').forEach(e=>e.disabled=true);
+  }
+  aplicarPermissoesUI();
+}
+
+function popularResponsaveis(){
+  const fill=(id,perfis)=>{
+    const el=document.getElementById(id);if(!el)return;
+    const nomes=state.usuarios.filter(u=>u.ativo&&perfis.includes(u.perfil)).map(u=>u.nome);
+    if(nomes.length)el.innerHTML=nomes.map(n=>`<option value="${n}">${n}</option>`).join('');
+  };
+  fill('f-produtor',[PROD,ADM]);
+  fill('f-comprador',[COMP,ADM]);
+}
+
+async function loadUsuarios(){
+  if(!sb)return;
+  const {data,error}=await sb.from('profiles').select('*').order('nome',{ascending:true});
+  if(error){dbErr('carregar usuários',error);return;}
+  state.usuarios=data;
+}
+async function renderUsuarios(){
+  if(!can('gerenciarUsuarios'))return;
+  await loadUsuarios();
+  const body=document.getElementById('usuarios-body');
+  body.innerHTML=state.usuarios.map(u=>{
+    const eu=u.id===currentUser.id;
+    const opts=['<option value="">— sem acesso —</option>'].concat(Object.keys(PERFIS).map(k=>`<option value="${k}" ${u.perfil===k?'selected':''}>${PERFIS[k]}</option>`)).join('');
+    return `<tr>
+      <td><input value="${(u.nome||'').replace(/"/g,'&quot;')}" onchange="salvarUsuario('${u.id}',{nome:this.value.trim()})" style="min-width:160px"></td>
+      <td style="color:var(--muted)">${u.email||''}</td>
+      <td><select ${eu?'disabled title="Você não pode alterar o próprio perfil"':''} onchange="salvarUsuario('${u.id}',{perfil:this.value||null})">${opts}</select></td>
+      <td><input type="checkbox" style="width:auto" ${u.ativo?'checked':''} ${eu?'disabled':''} onchange="salvarUsuario('${u.id}',{ativo:this.checked})"></td>
+    </tr>`;
+  }).join('')||'<tr><td colspan="4" style="color:var(--muted)">Nenhum usuário.</td></tr>';
+}
+async function salvarUsuario(id,patch){
+  if(!can('gerenciarUsuarios'))return deny();
+  if(patch.nome!==undefined&&!patch.nome){showToast('⚠️ Nome não pode ficar vazio','var(--warning)');renderUsuarios();return;}
+  const ok=await dbUpdate('profiles',id,patch,'atualizar usuário');
+  if(ok){showToast('✅ Usuário atualizado');const u=state.usuarios.find(x=>x.id===id);if(u)Object.assign(u,patch);popularResponsaveis();}
+  else renderUsuarios();
+}
+
 async function loadAll(){
   if(!sb){dbStatus(false,'Sem conexão');return false;}
   dbStatus(true,'Carregando...');
@@ -673,6 +864,7 @@ async function loadAll(){
   state.ordens_compra=oc.data.map(toOC);
   state.fornecedores=fo.data.map(toForn);
   state.licitacoes=li.data.map(toLic);
+  await loadUsuarios();
   // catálogo = itens importados da planilha (última licitação com catálogo)
   const comCat=li.data.filter(r=>Array.isArray(r.catalogo)&&r.catalogo.length);
   state.catalogo_itens=comCat.length?comCat[comCat.length-1].catalogo:[];
@@ -755,9 +947,10 @@ function calcOSLucro(os){
 // ══════════════════════════
 //  NAVEGAÇÃO
 // ══════════════════════════
-const PAGE_TITLES={dashboard:'Dashboard',kanban:'Visão Kanban',ordens:'Ordens de Serviço',compras:'🔒 Compras & OC',fornecedores:'Fornecedores Homologados',licitacoes:'Contratos Licitatórios',analise:'🔒 Análise de Lucro'};
+const PAGE_TITLES={dashboard:'Dashboard',kanban:'Visão Kanban',ordens:'Ordens de Serviço',compras:'🔒 Compras & OC',fornecedores:'Fornecedores Homologados',licitacoes:'Contratos Licitatórios',analise:'🔒 Análise de Lucro',usuarios:'Usuários e Perfis'};
 
 function go(screen){
+  if(currentUser&&!podeTela(screen)){showToast('🔒 Sem permissão para esta tela','var(--danger)');return;}
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
   document.getElementById('screen-'+screen).classList.add('active');
@@ -767,7 +960,7 @@ function go(screen){
 }
 
 function render(screen){
-  const map={dashboard:renderDashboard,kanban:renderKanban,ordens:renderOrdens,compras:renderCompras,fornecedores:renderFornecedores,licitacoes:renderLicitacoes,analise:renderAnalise};
+  const map={dashboard:renderDashboard,kanban:renderKanban,ordens:renderOrdens,compras:renderCompras,fornecedores:renderFornecedores,licitacoes:renderLicitacoes,analise:renderAnalise,usuarios:renderUsuarios};
   map[screen]?.();
 }
 
@@ -1263,10 +1456,11 @@ function openNovaOS(){
   openModal('modal-os');
 }
 async function salvarOS(){
+  if(!(can('criarOS')))return deny();
   const titulo=document.getElementById('f-titulo').value.trim();
   const data=document.getElementById('f-data').value;
   if(!titulo||!data){showToast('⚠️ Preencha título e data!','var(--warning)');return;}
-  const logs=[{acao:'OS criada',user:'Ana Dias',dt:nowDt()}];
+  const logs=[{acao:'OS criada',user:usuarioNome(),dt:nowDt()}];
   const row={numero:'TMP-'+Date.now(),titulo,data,
     cliente:document.getElementById('f-cliente').value.trim()||'Cliente',
     local:document.getElementById('f-local').value.trim(),
@@ -1388,6 +1582,7 @@ function openDetail(id){
   }else if(NEXT_STATUS[os.status]){
     foot.innerHTML+=`<button class="btn btn-primary" onclick="avancarStatus(${os.id})">${NEXT_BTN_LABEL[os.status]}</button>`;
   }
+  aplicarPermissoesDetalhe(os);
   openModal('modal-os-detail');
 }
 
@@ -1398,7 +1593,7 @@ function anexarPropostaAceita(id){
   inp.onchange=function(){
     if(!inp.files[0])return;
     os.proposta_aceita=inp.files[0].name;
-    os.logs.push({acao:'Proposta Aceita anexada: '+inp.files[0].name,user:'Ana Dias',dt:nowDt()});
+    os.logs.push({acao:'Proposta Aceita anexada: '+inp.files[0].name,user:usuarioNome(),dt:nowDt()});
     dbUpdate('ordens_servico',os.id,{proposta_aceita:os.proposta_aceita,logs:os.logs},'anexar proposta');
     showToast('📎 Proposta aceita anexada: '+inp.files[0].name,'var(--success)');
     openDetail(id); // reabrir para atualizar
@@ -1455,8 +1650,9 @@ function removeCadItem(osId,idx){
 
 function avancarStatus(id){
   const os=state.ordens.find(o=>o.id===id);if(!os||!NEXT_STATUS[os.status])return;
+  if(!canAvancar(os))return deny();
   const novoStatus=NEXT_STATUS[os.status];
-  os.logs.push({acao:`Status → ${STATUS_LABELS[novoStatus]}`,user:'Ana Dias',dt:nowDt()});
+  os.logs.push({acao:`Status → ${STATUS_LABELS[novoStatus]}`,user:usuarioNome(),dt:nowDt()});
   os.status=novoStatus;
   persistOSLogsStatus(os);
   closeModal('modal-os-detail');
@@ -1465,11 +1661,12 @@ function avancarStatus(id){
 }
 
 function voltarStatus(id){
+  if(!(can('voltarOS')))return deny();
   const os=state.ordens.find(o=>o.id===id);if(!os||!PREV_STATUS[os.status])return;
   const statusAtual=STATUS_LABELS[os.status];
   const novoStatus=PREV_STATUS[os.status];
   if(!confirm(`Voltar "${os.numero}" de "${statusAtual}" para "${STATUS_LABELS[novoStatus]}"?`))return;
-  os.logs.push({acao:`Status voltou → ${STATUS_LABELS[novoStatus]}`,user:'Ana Dias',dt:nowDt()});
+  os.logs.push({acao:`Status voltou → ${STATUS_LABELS[novoStatus]}`,user:usuarioNome(),dt:nowDt()});
   os.status=novoStatus;
   persistOSLogsStatus(os);
   closeModal('modal-os-detail');
@@ -1482,7 +1679,7 @@ function gerarProposta(id,tipo){
   const luc=calcOSLucro(os);
   const titulo=tipo==='inicial'?'PROPOSTA INICIAL':tipo==='final'?'PROPOSTA FINAL':'RELATÓRIO DE PRODUÇÃO';
   showToast(`📄 ${titulo} gerada — ${os.numero} | Proposta: ${brMoney(luc.proposta)}`,'var(--info)');
-  os.logs.push({acao:`${titulo} gerada`,user:'Ana Dias',dt:nowDt()});
+  os.logs.push({acao:`${titulo} gerada`,user:usuarioNome(),dt:nowDt()});
   dbUpdate('ordens_servico',os.id,{logs:os.logs},'log da proposta');
   // Após gerar Proposta Inicial, voltar ao modo normal (mostrar OC section)
   if(tipo==='inicial'){
@@ -1497,8 +1694,9 @@ function gerarProposta(id,tipo){
 }
 
 function gerarNF(id){
+  if(!(can('gerarNF')))return deny();
   const os=state.ordens.find(o=>o.id===id);if(!os)return;
-  os.logs.push({acao:'NF emitida → Financeiro',user:'Ana Dias',dt:nowDt()});
+  os.logs.push({acao:'NF emitida → Financeiro',user:usuarioNome(),dt:nowDt()});
   os.status='FINALIZADO';
   persistOSLogsStatus(os);
   closeModal('modal-os-detail');
@@ -1550,6 +1748,7 @@ function calcOCLucroPrev(){
 }
 
 async function salvarOC(){
+  if(!(can('criarOC')))return deny();
   const os_id=parseInt(document.getElementById('oc-os-id').value);
   const categoria=document.getElementById('oc-cat').value;
   const fornId=parseInt(document.getElementById('oc-forn').value);
@@ -1571,6 +1770,7 @@ async function salvarOC(){
 }
 
 function confirmarOC(id){
+  if(!(can('criarOC')))return deny();
   const oc=state.ordens_compra.find(o=>o.id===id);
   if(oc){oc.status='CONFIRMADA';dbUpdate('ordens_compra',oc.id,{status:'CONFIRMADA'},'confirmar OC');showToast('✅ OC confirmada!');renderCompras();}
 }
@@ -1614,6 +1814,7 @@ function addFornItemRow(nome,custo){
 }
 
 async function salvarForn(){
+  if(!(can('editarForn')))return deny();
   const razao=document.getElementById('fn-razao').value.trim();
   const cnpj=document.getElementById('fn-cnpj').value.trim();
   if(!razao||!cnpj){showToast('⚠️ Preencha razão social e CNPJ!','var(--warning)');return;}
@@ -1666,6 +1867,7 @@ function calcLicPct(idx){
 }
 
 async function salvarLic(){
+  if(!(can('editarLic')))return deny();
   const ata=document.getElementById('lic-ata').value.trim();
   const orgao=document.getElementById('lic-orgao').value.trim();
   if(!ata||!orgao){showToast('⚠️ Preencha Nº Ata e Órgão!','var(--warning)');return;}
@@ -1694,10 +1896,11 @@ function showToast(msg,borderColor){
 }
 
 document.addEventListener('DOMContentLoaded',async()=>{
-  renderDashboard();
-  await loadAll();
-  renderDashboard();
-  try{renderKanban();renderOrdens();}catch(e){}
+  if(!sb){showLogin('Não foi possível conectar ao servidor.');return;}
+  sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT'&&currentUser){location.reload();}});
+  const {data}=await sb.auth.getSession();
+  if(data&&data.session){await iniciarSessao(data.session.user);}
+  else showLogin();
 });
 
 // ══════════════════════════
@@ -1782,6 +1985,7 @@ function handleExcelUpload(input){
 }
 
 async function importarDoPlanilha(wb,nomeArquivo){
+  if(!(can('editarLic')))return deny();
   const itens=[];
   const secoes={};
 
