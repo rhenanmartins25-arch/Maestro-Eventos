@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Maestro Eventos – Sistema de Produção</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 :root{--bg:#0f1117;--surface:#1a1d27;--surface2:#22263a;--border:#2e3350;--accent:#6366f1;--accent2:#8b5cf6;--success:#10b981;--warning:#f59e0b;--danger:#ef4444;--info:#3b82f6;--text:#e2e8f0;--muted:#64748b;--radius:10px}
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -251,6 +252,7 @@ select option{background:var(--surface2)}
     <div class="topbar">
       <div class="topbar-title" id="page-title">Dashboard</div>
       <div class="topbar-actions">
+        <span id="db-badge" style="font-size:11px;color:var(--muted);margin-right:12px">● Conectando...</span>
         <button class="btn btn-ghost btn-sm" onclick="openNovaOS()">＋ Nova OS</button>
         <button class="btn btn-primary btn-sm" onclick="showToast('🔔 Sem notificações novas')">🔔</button>
       </div>
@@ -627,56 +629,81 @@ const IMPOSTO_DF=0.155;
 // Status a partir dos quais mostramos countdown de dias
 const STATUS_COM_PRAZO=['EM_COTACAO','APROVADO','EM_PRODUCAO'];
 
-const state={
-  ordens:[
-    {id:1,numero:'OS-2024-00001',titulo:'Seminário de Inovação Municipal',data:'2024-11-15',cliente:'Secretaria de Educação',local:'Centro de Convenções',status:'EM_PRODUCAO',contrato:'ATA-2024-001',produtor:'Carlos Mendes',comprador:'Maria Santos',proposta:35000,logs:[]},
-    {id:2,numero:'OS-2024-00002',titulo:'Conferência de Sustentabilidade',data:'2024-11-20',cliente:'Governo Estadual',local:'Palácio das Convenções',status:'APROVADO',contrato:'ATA-2024-003',produtor:'Fernanda Rocha',comprador:'João Lima',proposta:52000,logs:[]},
-    {id:3,numero:'OS-2024-00003',titulo:'Workshop de Capacitação RH',data:'2024-12-05',cliente:'Secretaria de Administração',local:'Auditório Central',status:'EM_COTACAO',contrato:'ATA-2024-001',produtor:'Ricardo Souza',comprador:'Patricia Costa',proposta:18000,logs:[]},
-    {id:4,numero:'OS-2024-00004',titulo:'Encontro de Gestores Públicos',data:'2024-12-10',cliente:'Prefeitura Municipal',local:'Hotel Plaza',status:'AGUARDANDO_APROVACAO',contrato:'ATA-2024-001',produtor:'Carlos Mendes',comprador:'Maria Santos',proposta:28000,logs:[]},
-    {id:5,numero:'OS-2024-00005',titulo:'Cerimônia de Premiação 2024',data:'2024-11-28',cliente:'Câmara Municipal',local:'Teatro Municipal',status:'EM_PRODUCAO',contrato:'ATA-2024-003',produtor:'Fernanda Rocha',comprador:'João Lima',proposta:42000,logs:[]},
-    {id:6,numero:'OS-2024-00006',titulo:'Lançamento de Projeto Social',data:'2024-12-20',cliente:'SEDES',local:'Auditório SEDES',status:'EM_CADASTRAMENTO',contrato:'ATA-2024-001',produtor:'Ricardo Souza',comprador:'Patricia Costa',proposta:0,logs:[]},
-  ],
-  ordens_compra:[
-    {id:1,os_id:1,fornecedor:'Buffet Sabor & Arte',categoria:'ALIMENTACAO',descricao:'Coffee break p/ 200 pessoas',qtd:200,valor_unit:24,valor:4800,valor_ata:6000,status:'CONFIRMADA'},
-    {id:2,os_id:1,fornecedor:'SomPro AV',categoria:'AUDIOVISUAL',descricao:'Sonorização e projeção full HD',qtd:1,valor_unit:12000,valor:12000,valor_ata:15000,status:'CONFIRMADA'},
-    {id:3,os_id:1,fornecedor:'MobEvent Locações',categoria:'MOBILIARIO',descricao:'Mesas e cadeiras 200 pax',qtd:200,valor_unit:16,valor:3200,valor_ata:4000,status:'CONFIRMADA'},
-    {id:4,os_id:1,fornecedor:'TransLog Eventos',categoria:'FRETE',descricao:'Frete dos equipamentos',qtd:1,valor_unit:800,valor:800,valor_ata:1000,status:'CONFIRMADA'},
-    {id:5,os_id:1,fornecedor:'—',categoria:'GASTOS_ADM',descricao:'Gastos administrativos',qtd:1,valor_unit:600,valor:600,valor_ata:800,status:'CONFIRMADA'},
-    {id:6,os_id:2,fornecedor:'RH Total Eventos',categoria:'RH',descricao:'4 recepcionistas + 2 segurança',qtd:6,valor_unit:467,valor:2800,valor_ata:3500,status:'CONFIRMADA'},
-    {id:7,os_id:2,fornecedor:'SomPro AV',categoria:'AUDIOVISUAL',descricao:'Sistema de som profissional',qtd:1,valor_unit:14000,valor:14000,valor_ata:16000,status:'CONFIRMADA'},
-    {id:8,os_id:3,fornecedor:'Buffet Sabor & Arte',categoria:'ALIMENTACAO',descricao:'Almoço executivo 80 pessoas',qtd:80,valor_unit:80,valor:6400,valor_ata:8000,status:'PENDENTE'},
-    {id:9,os_id:3,fornecedor:'TransLog Eventos',categoria:'FRETE',descricao:'Frete contratado',qtd:1,valor_unit:1200,valor:1200,valor_ata:1500,status:'PENDENTE'},
-    {id:10,os_id:3,fornecedor:'—',categoria:'GASTOS_ADM',descricao:'Gastos administrativos',qtd:1,valor_unit:400,valor:400,valor_ata:500,status:'PENDENTE'},
-  ],
-  fornecedores:[
-    {id:1,razao:'Buffet Sabor & Arte',cnpj:'12.345.678/0001-90',categoria:'ALIMENTACAO',contato:'Maria Souza',telefone:'(61) 99123-4567',email:'contato@buffetsabor.com',itens:[{nome:'Coffee Break (p/ pessoa)',custo:24},{nome:'Almoço Executivo (p/ pessoa)',custo:80},{nome:'Jantar Buffet (p/ pessoa)',custo:120}]},
-    {id:2,razao:'SomPro AV',cnpj:'23.456.789/0001-01',categoria:'AUDIOVISUAL',contato:'João Lima',telefone:'(61) 98765-4321',email:'joao@sompro.com.br',itens:[{nome:'Sistema de Som Profissional',custo:12000},{nome:'Projetor 5000 lumens',custo:1800},{nome:'TV 75" (diária)',custo:600},{nome:'LED Wall (m²)',custo:800}]},
-    {id:3,razao:'MobEvent Locações',cnpj:'34.567.890/0001-12',categoria:'MOBILIARIO',contato:'Sandra Costa',telefone:'(61) 97654-3210',email:'sandra@mobevent.com',itens:[{nome:'Cadeira Estofada (un)',custo:8},{nome:'Mesa Redonda (un)',custo:35},{nome:'Sofá de Recepção (un)',custo:120}]},
-    {id:4,razao:'RH Total Eventos',cnpj:'45.678.901/0001-23',categoria:'RH',contato:'Pedro Alves',telefone:'(61) 96543-2109',email:'pedro@rhtotal.com',itens:[{nome:'Recepcionista (diária)',custo:280},{nome:'Segurança (diária)',custo:320},{nome:'Mestre de Cerimônia',custo:1200}]},
-    {id:5,razao:'TransLog Eventos',cnpj:'56.789.012/0001-34',categoria:'TRANSPORTE',contato:'Roberto Nunes',telefone:'(61) 95432-1098',email:'roberto@translog.com',itens:[{nome:'Van Executiva (diária)',custo:400},{nome:'Caminhão Baú (diária)',custo:800},{nome:'Transfer aeroporto',custo:150}]},
-    {id:6,razao:'Light & Sound Pro',cnpj:'67.890.123/0001-45',categoria:'AUDIOVISUAL',contato:'Fernanda Tech',telefone:'(61) 94321-0987',email:'fernanda@lsp.com',itens:[{nome:'TV 75" (diária)',custo:550},{nome:'Painel LED (m²)',custo:750},{nome:'Transmissão ao vivo',custo:3500}]},
-  ],
-  catalogo_itens:[], // itens importados do Excel da licitação
-  licitacoes:[
-    {id:1,ata:'ATA-2024-001',orgao:'Prefeitura Municipal de Brasília',objeto:'Serviços de organização de eventos e suporte logístico',inicio:'01/01/2024',fim:'31/12/2024',status:'ATIVO',itens:[
-      {categoria:'ALIMENTACAO',fornecedor:'Buffet Sabor & Arte',valor_ata:6000,valor_item:4800},
-      {categoria:'AUDIOVISUAL',fornecedor:'SomPro AV',valor_ata:15000,valor_item:12000},
-      {categoria:'MOBILIARIO',fornecedor:'MobEvent Locações',valor_ata:4000,valor_item:3200},
-      {categoria:'RH',fornecedor:'RH Total Eventos',valor_ata:3500,valor_item:2800},
-      {categoria:'FRETE',fornecedor:'TransLog Eventos',valor_ata:1000,valor_item:800},
-      {categoria:'GASTOS_ADM',fornecedor:'—',valor_ata:800,valor_item:600},
-    ]},
-    {id:2,ata:'ATA-2024-003',orgao:'Governo do Estado do DF',objeto:'Produção de eventos institucionais e corporativos',inicio:'01/03/2024',fim:'28/02/2025',status:'ATIVO',itens:[
-      {categoria:'AUDIOVISUAL',fornecedor:'Light & Sound Pro',valor_ata:16000,valor_item:14000},
-      {categoria:'RH',fornecedor:'RH Total Eventos',valor_ata:4000,valor_item:3200},
-      {categoria:'ALIMENTACAO',fornecedor:'Buffet Sabor & Arte',valor_ata:8000,valor_item:6400},
-      {categoria:'FRETE',fornecedor:'TransLog Eventos',valor_ata:1500,valor_item:1200},
-      {categoria:'GASTOS_ADM',fornecedor:'—',valor_ata:500,valor_item:400},
-    ]},
-  ],
-};
+const state={ordens:[],ordens_compra:[],fornecedores:[],catalogo_itens:[],licitacoes:[]};
 
-let _nextOSId=state.ordens.length+1,_nextOCId=state.ordens_compra.length+1,_nextFornId=state.fornecedores.length+1,_nextLicId=state.licitacoes.length+1;
+// ══════════════════════════
+//  SUPABASE (persistência)
+// ══════════════════════════
+const SUPABASE_URL='https://bcqijlcwsjupmskfjyyv.supabase.co';
+const SUPABASE_KEY='sb_publishable_A3L2dXFWiU8-Lc4cSzf3eQ_TyyHBr8j';
+let sb=null;
+try{sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);}catch(e){console.error('Supabase indisponível',e);}
+
+function dbStatus(ok,msg){
+  const el=document.getElementById('db-badge');if(!el)return;
+  el.textContent=(ok?'● ':'● ')+msg;
+  el.style.color=ok?'var(--success)':'var(--danger)';
+}
+function dbErr(ctx,error){
+  console.error('[Supabase] '+ctx,error);
+  showToast('🔴 Erro ao salvar ('+ctx+'): '+(error&&error.message?error.message:'falha de conexão'),'var(--danger)');
+  dbStatus(false,'Erro de conexão');
+}
+const num=v=>v===null||v===undefined?0:Number(v);
+
+const toOS=r=>({id:r.id,numero:r.numero,titulo:r.titulo,data:r.data,cliente:r.cliente||'',local:r.local||'',contrato:r.contrato||'',
+  produtor:r.produtor||'',comprador:r.comprador||'',proposta:num(r.proposta),status:r.status,descricao:r.descricao||'',
+  proposta_aceita:r.proposta_aceita||undefined,logs:Array.isArray(r.logs)?r.logs:[],cad_itens:Array.isArray(r.cad_itens)?r.cad_itens:[]});
+const toOC=r=>({id:r.id,os_id:r.os_id,fornecedor:r.fornecedor||'—',categoria:r.categoria,descricao:r.descricao||'',qtd:num(r.qtd),
+  valor_unit:num(r.valor_unit),valor:num(r.valor),valor_ata:num(r.valor_ata),status:r.status});
+const toForn=r=>({id:r.id,razao:r.razao,cnpj:r.cnpj||'',categoria:r.categoria||'',contato:r.contato||'',telefone:r.telefone||'',
+  email:r.email||'',itens:Array.isArray(r.itens)?r.itens:[]});
+const toLic=r=>{const l={id:r.id,ata:r.ata,orgao:r.orgao||'',objeto:r.objeto||'',contrato:r.contrato||'',inicio:r.inicio||'',fim:r.fim||'',
+  status:r.status||'ATIVO',itens:Array.isArray(r.itens)?r.itens:[]};
+  if(r.fonte){l._fonte=r.fonte;l._catalogo=true;} return l;};
+
+async function loadAll(){
+  if(!sb){dbStatus(false,'Sem conexão');return false;}
+  dbStatus(true,'Carregando...');
+  const q=t=>sb.from(t).select('*').order('id',{ascending:true});
+  const [os,oc,fo,li]=await Promise.all([q('ordens_servico'),q('ordens_compra'),q('fornecedores'),q('licitacoes')]);
+  const erro=os.error||oc.error||fo.error||li.error;
+  if(erro){dbErr('carregar dados',erro);return false;}
+  state.ordens=os.data.map(toOS);
+  state.ordens_compra=oc.data.map(toOC);
+  state.fornecedores=fo.data.map(toForn);
+  state.licitacoes=li.data.map(toLic);
+  // catálogo = itens importados da planilha (última licitação com catálogo)
+  const comCat=li.data.filter(r=>Array.isArray(r.catalogo)&&r.catalogo.length);
+  state.catalogo_itens=comCat.length?comCat[comCat.length-1].catalogo:[];
+  dbStatus(true,'Supabase conectado');
+  return true;
+}
+
+async function dbInsert(table,row,ctx){
+  if(!sb)return null;
+  const {data,error}=await sb.from(table).insert(row).select().single();
+  if(error){dbErr(ctx,error);return null;}
+  return data;
+}
+async function dbUpdate(table,id,patch,ctx){
+  if(!sb)return false;
+  const {error}=await sb.from(table).update(patch).eq('id',id);
+  if(error){dbErr(ctx,error);return false;}
+  return true;
+}
+const _cadTimers={};
+function persistCadDebounced(osId){
+  clearTimeout(_cadTimers[osId]);
+  _cadTimers[osId]=setTimeout(()=>{
+    const os=state.ordens.find(o=>o.id===osId);if(!os)return;
+    dbUpdate('ordens_servico',osId,{cad_itens:os.cad_itens||[]},'itens do cadastramento');
+  },700);
+}
+function persistOSLogsStatus(os){
+  return dbUpdate('ordens_servico',os.id,{status:os.status,logs:os.logs},'status da OS');
+}
+
 let _editFornId=null,_licItemCount=0,_fornItemCount=0;
 
 // ══════════════════════════
@@ -1235,24 +1262,29 @@ function openNovaOS(){
   });
   openModal('modal-os');
 }
-function salvarOS(){
+async function salvarOS(){
   const titulo=document.getElementById('f-titulo').value.trim();
   const data=document.getElementById('f-data').value;
   if(!titulo||!data){showToast('⚠️ Preencha título e data!','var(--warning)');return;}
-  const id=++_nextOSId;
-  state.ordens.push({id,numero:`OS-${new Date().getFullYear()}-${String(id).padStart(5,'0')}`,titulo,data,
+  const logs=[{acao:'OS criada',user:'Ana Dias',dt:nowDt()}];
+  const row={numero:'TMP-'+Date.now(),titulo,data,
     cliente:document.getElementById('f-cliente').value.trim()||'Cliente',
     local:document.getElementById('f-local').value.trim(),
-    contrato:document.getElementById('f-contrato').value||'ATA-2024-001',
+    contrato:document.getElementById('f-contrato').value||'',
     produtor:document.getElementById('f-produtor').value,
     comprador:document.getElementById('f-comprador').value,
     proposta:parseFloat(document.getElementById('f-proposta').value)||0,
-    status:'EM_CADASTRAMENTO',logs:[{acao:'OS criada',user:'Ana Dias',dt:nowDt()}]});
+    status:'EM_CADASTRAMENTO',logs,cad_itens:[]};
+  const saved=await dbInsert('ordens_servico',row,'criar OS');
+  if(!saved)return;
+  const numero=`OS-${new Date().getFullYear()}-${String(saved.id).padStart(5,'0')}`;
+  await dbUpdate('ordens_servico',saved.id,{numero},'numerar OS');
+  saved.numero=numero;
+  state.ordens.push(toOS(saved));
   closeModal('modal-os');
   ['f-titulo','f-data','f-local','f-cliente','f-desc','f-proposta'].forEach(x=>document.getElementById(x).value='');
   document.getElementById('f-contrato').value='';
   showToast('✅ OS criada com sucesso!','var(--success)');
-  // Atualizar todas as telas relevantes
   renderDashboard();
   renderKanban();
   renderOrdens();
@@ -1367,6 +1399,7 @@ function anexarPropostaAceita(id){
     if(!inp.files[0])return;
     os.proposta_aceita=inp.files[0].name;
     os.logs.push({acao:'Proposta Aceita anexada: '+inp.files[0].name,user:'Ana Dias',dt:nowDt()});
+    dbUpdate('ordens_servico',os.id,{proposta_aceita:os.proposta_aceita,logs:os.logs},'anexar proposta');
     showToast('📎 Proposta aceita anexada: '+inp.files[0].name,'var(--success)');
     openDetail(id); // reabrir para atualizar
   };
@@ -1383,6 +1416,7 @@ function addCadItem(){
   const catSelect=catOpts.length>0?catOpts.map(c=>`<option>${c}</option>`).join(''):'<option>ALIMENTACAO</option><option>LOCACAO</option><option>SERVICOS</option>';
   const idx=os.cad_itens.length;
   os.cad_itens.push({categoria:catOpts[0]||'OUTROS',descricao:'',qtd:1,unit:0});
+  persistCadDebounced(osId);
   const tbody=document.getElementById('cad-itens-body');
   const tr=document.createElement('tr');
   tr.id='cad-row-'+idx;
@@ -1403,6 +1437,7 @@ function setCadField(osId,idx,field,val){
   const os=state.ordens.find(o=>o.id===osId);
   if(!os||!os.cad_itens||!os.cad_itens[idx])return;
   os.cad_itens[idx][field]=val;
+  persistCadDebounced(osId);
   if(field==='qtd'||field==='unit'){
     const it=os.cad_itens[idx];
     const totalEl=document.getElementById('cad-total-'+idx);
@@ -1414,6 +1449,7 @@ function removeCadItem(osId,idx){
   const os=state.ordens.find(o=>o.id===osId);
   if(!os||!os.cad_itens)return;
   os.cad_itens.splice(idx,1);
+  persistCadDebounced(osId);
   openDetail(osId);
 }
 
@@ -1422,6 +1458,7 @@ function avancarStatus(id){
   const novoStatus=NEXT_STATUS[os.status];
   os.logs.push({acao:`Status → ${STATUS_LABELS[novoStatus]}`,user:'Ana Dias',dt:nowDt()});
   os.status=novoStatus;
+  persistOSLogsStatus(os);
   closeModal('modal-os-detail');
   showToast(`✅ Status → ${STATUS_LABELS[novoStatus]}`);
   renderDashboard();renderKanban();renderOrdens();
@@ -1434,6 +1471,7 @@ function voltarStatus(id){
   if(!confirm(`Voltar "${os.numero}" de "${statusAtual}" para "${STATUS_LABELS[novoStatus]}"?`))return;
   os.logs.push({acao:`Status voltou → ${STATUS_LABELS[novoStatus]}`,user:'Ana Dias',dt:nowDt()});
   os.status=novoStatus;
+  persistOSLogsStatus(os);
   closeModal('modal-os-detail');
   showToast(`↩️ Status → ${STATUS_LABELS[novoStatus]}`,'var(--warning)');
   renderDashboard();renderKanban();renderOrdens();
@@ -1445,6 +1483,7 @@ function gerarProposta(id,tipo){
   const titulo=tipo==='inicial'?'PROPOSTA INICIAL':tipo==='final'?'PROPOSTA FINAL':'RELATÓRIO DE PRODUÇÃO';
   showToast(`📄 ${titulo} gerada — ${os.numero} | Proposta: ${brMoney(luc.proposta)}`,'var(--info)');
   os.logs.push({acao:`${titulo} gerada`,user:'Ana Dias',dt:nowDt()});
+  dbUpdate('ordens_servico',os.id,{logs:os.logs},'log da proposta');
   // Após gerar Proposta Inicial, voltar ao modo normal (mostrar OC section)
   if(tipo==='inicial'){
     const cadSec=document.getElementById('cad-itens-section');
@@ -1461,6 +1500,7 @@ function gerarNF(id){
   const os=state.ordens.find(o=>o.id===id);if(!os)return;
   os.logs.push({acao:'NF emitida → Financeiro',user:'Ana Dias',dt:nowDt()});
   os.status='FINALIZADO';
+  persistOSLogsStatus(os);
   closeModal('modal-os-detail');
   showToast('🧾 NF emitida e enviada ao Financeiro!','var(--success)');
   renderDashboard();renderKanban();renderOrdens();
@@ -1509,7 +1549,7 @@ function calcOCLucroPrev(){
   }else{el.textContent='— % lucro';}
 }
 
-function salvarOC(){
+async function salvarOC(){
   const os_id=parseInt(document.getElementById('oc-os-id').value);
   const categoria=document.getElementById('oc-cat').value;
   const fornId=parseInt(document.getElementById('oc-forn').value);
@@ -1520,7 +1560,9 @@ function salvarOC(){
   if(!descricao||isNaN(valor_unit)||valor_unit<=0){showToast('⚠️ Preencha todos os campos!','var(--warning)');return;}
   const valor=qtd*valor_unit;
   const forn=state.fornecedores.find(f=>f.id===fornId);
-  state.ordens_compra.push({id:++_nextOCId,os_id,fornecedor:forn.razao,categoria,descricao,qtd,valor_unit,valor,valor_ata,status:'PENDENTE'});
+  const savedOC=await dbInsert('ordens_compra',{os_id,fornecedor:forn.razao,categoria,descricao,qtd,valor_unit,valor,valor_ata,status:'PENDENTE'},'criar OC');
+  if(!savedOC)return;
+  state.ordens_compra.push(toOC(savedOC));
   closeModal('modal-oc');
   ['oc-desc','oc-vunit','oc-valor-ata','oc-vtotal'].forEach(x=>document.getElementById(x).value='');
   document.getElementById('oc-qtd').value='1';
@@ -1530,7 +1572,7 @@ function salvarOC(){
 
 function confirmarOC(id){
   const oc=state.ordens_compra.find(o=>o.id===id);
-  if(oc){oc.status='CONFIRMADA';showToast('✅ OC confirmada!');renderCompras();}
+  if(oc){oc.status='CONFIRMADA';dbUpdate('ordens_compra',oc.id,{status:'CONFIRMADA'},'confirmar OC');showToast('✅ OC confirmada!');renderCompras();}
 }
 
 // ── Fornecedor ──
@@ -1571,7 +1613,7 @@ function addFornItemRow(nome,custo){
   document.getElementById('fn-itens-list').appendChild(div);
 }
 
-function salvarForn(){
+async function salvarForn(){
   const razao=document.getElementById('fn-razao').value.trim();
   const cnpj=document.getElementById('fn-cnpj').value.trim();
   if(!razao||!cnpj){showToast('⚠️ Preencha razão social e CNPJ!','var(--warning)');return;}
@@ -1583,8 +1625,16 @@ function salvarForn(){
     if(nome)itens.push({nome,custo:isNaN(custo)?0:custo});
   });
   const data={razao,cnpj,categoria:document.getElementById('fn-cat').value,contato:document.getElementById('fn-contato').value.trim(),telefone:document.getElementById('fn-telefone').value.trim(),email:document.getElementById('fn-email').value.trim(),itens};
-  if(_editFornId){const f=state.fornecedores.find(x=>x.id===_editFornId);if(f)Object.assign(f,data);showToast('✅ Fornecedor atualizado!');}
-  else{state.fornecedores.push({id:++_nextFornId,...data});showToast('✅ Fornecedor cadastrado!');}
+  if(_editFornId){
+    const f=state.fornecedores.find(x=>x.id===_editFornId);
+    if(f){const ok=await dbUpdate('fornecedores',f.id,data,'atualizar fornecedor');if(!ok)return;Object.assign(f,data);}
+    showToast('✅ Fornecedor atualizado!');
+  }else{
+    const savedF=await dbInsert('fornecedores',data,'criar fornecedor');
+    if(!savedF)return;
+    state.fornecedores.push(toForn(savedF));
+    showToast('✅ Fornecedor cadastrado!');
+  }
   closeModal('modal-forn');renderFornecedores();
 }
 
@@ -1615,7 +1665,7 @@ function calcLicPct(idx){
   if(el&&vata>0){const pct=((vata-vitem)/vata*100).toFixed(1);el.innerHTML=pctPill(pct);}
 }
 
-function salvarLic(){
+async function salvarLic(){
   const ata=document.getElementById('lic-ata').value.trim();
   const orgao=document.getElementById('lic-orgao').value.trim();
   if(!ata||!orgao){showToast('⚠️ Preencha Nº Ata e Órgão!','var(--warning)');return;}
@@ -1626,7 +1676,9 @@ function salvarLic(){
   });
   itens.push({categoria:'FRETE',fornecedor:'—',valor_ata:0,valor_item:0});
   itens.push({categoria:'GASTOS_ADM',fornecedor:'—',valor_ata:0,valor_item:0});
-  state.licitacoes.push({id:++_nextLicId,ata,orgao,objeto:document.getElementById('lic-objeto').value.trim(),contrato:document.getElementById('lic-contrato')?.value.trim()||'',inicio:document.getElementById('lic-inicio').value,fim:document.getElementById('lic-fim').value,status:'ATIVO',itens});
+  const savedL=await dbInsert('licitacoes',{ata,orgao,objeto:document.getElementById('lic-objeto').value.trim(),contrato:document.getElementById('lic-contrato')?.value.trim()||'',inicio:document.getElementById('lic-inicio').value,fim:document.getElementById('lic-fim').value,status:'ATIVO',itens},'criar licitação');
+  if(!savedL)return;
+  state.licitacoes.push(toLic(savedL));
   closeModal('modal-lic');showToast('✅ Licitação criada!');renderLicitacoes();
 }
 
@@ -1641,7 +1693,12 @@ function showToast(msg,borderColor){
   toastTimer=setTimeout(()=>toast.classList.remove('show'),3500);
 }
 
-document.addEventListener('DOMContentLoaded',()=>{renderDashboard();});
+document.addEventListener('DOMContentLoaded',async()=>{
+  renderDashboard();
+  await loadAll();
+  renderDashboard();
+  try{renderKanban();renderOrdens();}catch(e){}
+});
 
 // ══════════════════════════
 //  IMPORTAR PLANILHA EXCEL
@@ -1724,7 +1781,7 @@ function handleExcelUpload(input){
   input.value='';
 }
 
-function importarDoPlanilha(wb,nomeArquivo){
+async function importarDoPlanilha(wb,nomeArquivo){
   const itens=[];
   const secoes={};
 
@@ -1820,21 +1877,21 @@ function importarDoPlanilha(wb,nomeArquivo){
     licItens.push({categoria:'FRETE',fornecedor:'—',valor_ata:0,valor_item:0});
     licItens.push({categoria:'GASTOS_ADM',fornecedor:'—',valor_ata:0,valor_item:0});
     const novaLic={
-      id:++_nextLicId,
       ata:nomeBase,
       orgao:'Ministério / Órgão Contratante',
       objeto:'Importado automaticamente da planilha '+nomeArquivo,
       inicio:'',
       fim:'',
       status:'ATIVO',
-      itens:licItens,
-      _fonte:nomeArquivo,
-      _catalogo:true
+      itens:licItens
     };
-    state.licitacoes.push(novaLic);
+    const savedImp=await dbInsert('licitacoes',{...novaLic,fonte:nomeArquivo,catalogo:itens},'salvar licitação importada');
+    if(savedImp){state.licitacoes.push(toLic(savedImp));}
+    else{state.licitacoes.push({...novaLic,id:-Date.now(),_fonte:nomeArquivo,_catalogo:true});}
     renderLicitacoes();
     showToast(`✅ ${itens.length} itens importados e Licitação criada automaticamente!`);
   } else {
+    if(jaExiste&&jaExiste.id>0)dbUpdate('licitacoes',jaExiste.id,{catalogo:itens},'atualizar catálogo');
     showToast(`✅ ${itens.length} itens importados da planilha!`);
   }
 
