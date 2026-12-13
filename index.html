@@ -204,6 +204,28 @@ select option{background:var(--surface2)}
 .price-hist-table td{padding:7px 10px;border-bottom:1px solid rgba(46,51,80,.3)}
 .emergency-tag{background:rgba(239,68,68,.1);color:var(--danger);font-size:9px;padding:1px 5px;border-radius:6px;font-weight:600;margin-left:4px}
 .perm-hide{display:none!important}
+.cat-sheet{max-height:640px;overflow:auto;border:1px solid var(--border);border-radius:8px}
+.cat-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px;min-width:980px}
+.cat-table th{position:sticky;top:0;z-index:2;background:var(--surface2);border:1px solid var(--border);padding:9px 8px;font-size:11px;text-transform:uppercase;letter-spacing:.03em;text-align:center}
+.cat-table th.v{background:#1f3b34;color:#a7f3d0}
+.cat-table td{border:1px solid var(--border);padding:6px 8px;vertical-align:middle}
+.cat-table td.c{text-align:center}
+.cat-table td.q{background:rgba(59,130,246,.12);text-align:right;font-weight:600}
+.cat-table td.v{background:rgba(16,185,129,.09);white-space:nowrap}
+.cat-table td.v div{display:flex;justify-content:space-between;gap:8px}
+.cat-table td.v span:first-child{color:var(--muted)}
+.cat-table tr.cat-sec td{background:var(--surface2);font-weight:700;text-align:center;padding:9px 8px}
+.cat-table tr.cat-grp td{background:rgba(99,102,241,.16);font-weight:700;text-align:center}
+.cat-table tr.cat-sub td{background:rgba(59,130,246,.25);font-weight:700}
+.cat-table tr.cat-sub td.v{background:rgba(59,130,246,.25)}
+.cat-table tr.cat-tot td{background:rgba(16,185,129,.22);font-weight:700}
+.cat-table tr.cat-tot td.v{background:rgba(16,185,129,.22)}
+.cat-table tr.cat-item:hover td{filter:brightness(1.12)}
+.cat-det{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;color:var(--muted);font-size:11px;white-space:pre-line}
+.cat-det.open{display:block;-webkit-line-clamp:unset;color:var(--text)}
+.cat-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
+.cat-tab{padding:7px 14px;border-radius:7px;border:1px solid var(--border);background:var(--surface2);color:var(--muted);font-size:12px;font-weight:600;cursor:pointer}
+.cat-tab.active{background:var(--accent);border-color:var(--accent);color:#fff}
 #login-screen{position:fixed;inset:0;background:var(--bg);z-index:3000;display:none;align-items:center;justify-content:center;padding:20px}
 .login-card{width:100%;max-width:380px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:32px 28px}
 .login-card h1{font-size:20px;margin-bottom:4px}
@@ -375,7 +397,9 @@ select option{background:var(--surface2)}
                 <span class="ico-search">🔍</span>
                 <input type="text" id="catalogo-search-input" placeholder="Buscar item por nome, número ou categoria..." oninput="filtrarCatalogo()">
               </div>
-              <div class="catalogo-list" id="catalogo-list-preview"></div>
+              <div class="cat-tabs" id="cat-tabs"></div>
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-bottom:10px;cursor:pointer"><input type="checkbox" id="cat-show-total" checked style="width:auto" onchange="filtrarCatalogo()"> Mostrar coluna de valor total</label>
+              <div class="cat-sheet" id="catalogo-list-preview"></div>
             </div>
             <div style="margin-top:10px;font-size:11px;color:var(--muted)">💡 Estes itens ficam disponíveis ao criar uma Ordem de Compra — basta buscar pelo nome ou número do item.</div>
           </div>
@@ -1067,6 +1091,7 @@ async function loadAll(){
   // catálogo = itens importados da planilha (última licitação com catálogo)
   const comCat=li.data.filter(r=>Array.isArray(r.catalogo)&&r.catalogo.length);
   state.catalogo_itens=comCat.length?comCat[comCat.length-1].catalogo:[];
+  if(state.catalogo_itens.length){const f=[...state.licitacoes].reverse().find(l=>l._fonte);renderCatalogo(f?f._fonte:'Catálogo importado',{});}
   dbStatus(true,'Supabase conectado');
   return true;
 }
@@ -2140,7 +2165,7 @@ function handleExcelUploadModal(input){
       const cats={};
       state.catalogo_itens.forEach(it=>{
         if(!cats[it.categoria])cats[it.categoria]={valor_ata:0,count:0};
-        cats[it.categoria].valor_ata+=it.valor_unit;
+        cats[it.categoria].valor_ata+=(it.valor_total||it.valor_unit);
         cats[it.categoria].count++;
       });
       Object.entries(cats).forEach(([cat,dados])=>{
@@ -2184,12 +2209,63 @@ function handleExcelUpload(input){
   input.value='';
 }
 
+// ── Leitura da planilha MEC (layout por aba: ITEM | TIPO | DETALHAMENTO | UNIDADE | QTD | VALOR UNIT | VALOR TOTAL) ──
+function numBR(v){
+  if(typeof v==='number')return v;
+  const t=String(v==null?'':v).trim();
+  if(!t||t.charAt(0)==='#')return NaN;
+  return t.indexOf(',')>=0?parseFloat(t.replace(/\./g,'').replace(',','.')):parseFloat(t);
+}
+function parseMEC(wb,itens,secoes){
+  const N=t=>String(t==null?'':t).replace(/\s+/g,' ').trim();
+  wb.SheetNames.forEach(sheetName=>{
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets[sheetName],{header:1,defval:'',raw:true});
+    let hIdx=-1,ic=-1;
+    for(let r=0;r<Math.min(rows.length,15)&&hIdx<0;r++){
+      const c=rows[r].findIndex(x=>N(x).toUpperCase()==='ITEM');
+      if(c>=0&&N(rows[r][c+1]).toUpperCase().indexOf('TIPO DE SERV')===0){hIdx=r;ic=c;}
+    }
+    if(hIdx<0)return;
+    const h=rows[hIdx],lote=sheetName.trim();
+    const cab={item:N(h[ic]),tipo:N(h[ic+1]),det:N(h[ic+2]),unid:N(h[ic+3]),qtd:'QTD.',unit:N(h[ic+5]),total:N(h[ic+6])};
+    let secao='GERAL',grupo='',primeiro=true;
+    for(let r=hIdx+1;r<rows.length;r++){
+      const row=rows[r];
+      if(/QUADRO RESUMO|VALOR ESTIMADO DA CONTRATA/i.test(N(row[ic])+' '+N(row[ic+1])))break;
+      const numItem=numBR(row[ic]);
+      const nome=N(row[ic+1]);
+      let it=null;
+      if(Number.isFinite(numItem)&&nome){
+        const q=numBR(row[ic+4]),u=numBR(row[ic+5]),t=numBR(row[ic+6]);
+        const qtd=Number.isFinite(q)&&q>0?q:1,vu=Number.isFinite(u)?u:0;
+        it={num:Math.round(numItem),nome,detalhamento:String(row[ic+2]==null?'':row[ic+2]).replace(/[ \t]+/g,' ').trim().substring(0,1500),
+            unidade:N(row[ic+3]),qtd,valor_unit:vu,valor_total:Number.isFinite(t)?t:vu*qtd};
+      }else if(nome&&N(row[ic+2]).toUpperCase()==='ORÇAMENTO DESTINADO'&&Number.isFinite(numBR(row[ic+3]))){
+        const v=numBR(row[ic+3]);
+        it={num:null,nome,detalhamento:'',unidade:'ORÇAMENTO DESTINADO',qtd:1,valor_unit:v,valor_total:v};
+      }
+      if(it){
+        it.categoria=inferirCategoria(nome);it.lote=lote;it.secao=secao;it.grupo=grupo;
+        if(primeiro){it.cab=cab;primeiro=false;}
+        itens.push(it);
+        const k=grupo||secao;secoes[k]=(secoes[k]||0)+1;
+        continue;
+      }
+      const txt=[row[ic],row[ic+1],row[ic+2]].map(N).find(x=>/^(SEÇÃO|SECAO|GRUPO)\b/i.test(x))||'';
+      if(!txt)continue;
+      if(/^GRUPO/i.test(txt)){if(txt!==grupo)grupo=txt;}
+      else if(txt!==secao){secao=txt;grupo='';}
+    }
+  });
+}
+
 async function importarDoPlanilha(wb,nomeArquivo){
   if(!(can('editarLic')))return deny();
   const itens=[];
   const secoes={};
+  parseMEC(wb,itens,secoes);
 
-  wb.SheetNames.forEach(sheetName=>{
+  if(itens.length===0)wb.SheetNames.forEach(sheetName=>{
     const ws=wb.Sheets[sheetName];
     const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
     let secaoAtual='GERAL';
@@ -2276,7 +2352,8 @@ async function importarDoPlanilha(wb,nomeArquivo){
       nome:it.nome,
       unidade:it.unidade,
       qtd:it.qtd||1,
-      valor_unit:it.valor_unit
+      valor_unit:it.valor_unit,
+      lote:it.lote
     }));
     licItens.push({categoria:'FRETE',fornecedor:'—',valor_ata:0,valor_item:0});
     licItens.push({categoria:'GASTOS_ADM',fornecedor:'—',valor_ata:0,valor_item:0});
@@ -2295,69 +2372,100 @@ async function importarDoPlanilha(wb,nomeArquivo){
     renderLicitacoes();
     showToast(`✅ ${itens.length} itens importados e Licitação criada automaticamente!`);
   } else {
-    if(jaExiste&&jaExiste.id>0)dbUpdate('licitacoes',jaExiste.id,{catalogo:itens},'atualizar catálogo');
+    if(jaExiste&&jaExiste.id>0){
+      const intocada=(jaExiste.itens||[]).every(i=>!i.valor_item);
+      const patch={catalogo:itens};
+      if(intocada){
+        const novos=itens.map(it=>({categoria:it.categoria,fornecedor:'A definir',valor_ata:it.valor_total||it.valor_unit,valor_item:0,num:it.num,nome:it.nome,unidade:it.unidade,qtd:it.qtd||1,valor_unit:it.valor_unit,lote:it.lote}));
+        novos.push({categoria:'FRETE',fornecedor:'—',valor_ata:0,valor_item:0});
+        novos.push({categoria:'GASTOS_ADM',fornecedor:'—',valor_ata:0,valor_item:0});
+        patch.itens=novos;jaExiste.itens=novos;
+      }
+      dbUpdate('licitacoes',jaExiste.id,patch,'atualizar catálogo');
+      renderLicitacoes();
+    }
     showToast(`✅ ${itens.length} itens importados da planilha!`);
   }
 
   renderCatalogo(nomeArquivo,secoes);
 }
 
+let _catLote=null;
+const catEsc=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const catMoney=v=>`<div><span>R$</span><span>${Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}</span></div>`;
+
 function renderCatalogo(nomeArquivo,secoes){
   const panel=document.getElementById('import-panel');
   panel.style.display='block';
-
   const titulo=document.getElementById('import-titulo');
   if(titulo)titulo.textContent='📋 Catálogo: '+nomeArquivo;
 
-  // Estatísticas
-  const cats={};
-  state.catalogo_itens.forEach(it=>{cats[it.lote]=(cats[it.lote]||0)+1;});
+  const lotes=[];const porLote={};const sg=new Set();
+  state.catalogo_itens.forEach(it=>{
+    const l=it.lote||'Itens';
+    if(!porLote[l]){porLote[l]=0;lotes.push(l);}
+    porLote[l]++;sg.add(l+'|'+(it.grupo||it.secao||''));
+  });
+  if(!_catLote||!lotes.includes(_catLote))_catLote=lotes[0]||null;
+
   const statsEl=document.getElementById('import-stats');
   if(statsEl){
-    const lotes=Object.entries(cats);
     statsEl.innerHTML=`
       <div class="import-stat"><div class="num">${state.catalogo_itens.length}</div><div class="lbl">Total de itens</div></div>
-      ${lotes.map(([l,c])=>`<div class="import-stat"><div class="num">${c}</div><div class="lbl">${l.substring(0,22)}</div></div>`).join('')}
-      <div class="import-stat"><div class="num">${Object.keys(secoes).length}</div><div class="lbl">Seções / Grupos</div></div>`;
+      ${lotes.map(l=>`<div class="import-stat"><div class="num">${porLote[l]}</div><div class="lbl">${catEsc(l.substring(0,26))}</div></div>`).join('')}
+      <div class="import-stat"><div class="num">${sg.size}</div><div class="lbl">Seções / Grupos</div></div>`;
   }
-
-  // Preview dos primeiros itens
+  const tabs=document.getElementById('cat-tabs');
+  if(tabs)tabs.innerHTML=lotes.length>1?lotes.map((l,i)=>`<button class="cat-tab ${l===_catLote?'active':''}" onclick="selecionarLoteCatalogo(${i})">${catEsc(l)}</button>`).join(''):'';
   filtrarCatalogo('');
+}
+function selecionarLoteCatalogo(i){
+  const lotes=[];state.catalogo_itens.forEach(it=>{const l=it.lote||'Itens';if(!lotes.includes(l))lotes.push(l);});
+  _catLote=lotes[i]||_catLote;
+  document.querySelectorAll('#cat-tabs .cat-tab').forEach((b,k)=>b.classList.toggle('active',k===i));
+  filtrarCatalogo();
 }
 
 function filtrarCatalogo(q){
-  const query=q!==undefined?q:(document.getElementById('catalogo-search-input')?.value||'');
-  const listEl=document.getElementById('catalogo-list-preview');
-  if(!listEl)return;
+  const query=(q!==undefined&&q!==''?q:(document.getElementById('catalogo-search-input')?.value||'')).trim().toLowerCase();
+  const el=document.getElementById('catalogo-list-preview');
+  if(!el)return;
+  const showTotal=document.getElementById('cat-show-total')?.checked!==false;
+  const doLote=state.catalogo_itens.filter(it=>(it.lote||'Itens')===_catLote);
+  const cab=(doLote.find(it=>it.cab)||{}).cab||{item:'ITEM',tipo:'TIPO DE SERVIÇO OU PRODUTO',det:'DETALHAMENTO',unid:'UNIDADE',qtd:'QTD.',unit:'Valor Unitário',total:'Valor Total'};
+  const itens=query?doLote.filter(it=>
+      String(it.num).includes(query)||(it.nome||'').toLowerCase().includes(query)||(it.detalhamento||'').toLowerCase().includes(query)||
+      (it.unidade||'').toLowerCase().includes(query)||(it.categoria||'').toLowerCase().includes(query)||(it.secao||'').toLowerCase().includes(query)||(it.grupo||'').toLowerCase().includes(query))
+    :doLote;
+  if(itens.length===0){el.innerHTML='<div class="catalogo-empty" style="padding:16px">Nenhum item encontrado</div>';return;}
 
-  const filtered=query.trim()===''
-    ?state.catalogo_itens.slice(0,50)
-    :state.catalogo_itens.filter(it=>{
-        const t=query.toLowerCase();
-        return String(it.num).includes(t)||it.nome.toLowerCase().includes(t)||it.unidade.toLowerCase().includes(t);
-      }).slice(0,80);
+  const ncol=showTotal?7:6;
+  let html=`<table class="cat-table"><colgroup><col style="width:5%"><col style="width:20%"><col style="width:${showTotal?33:38}%"><col style="width:12%"><col style="width:7%"><col style="width:11%">${showTotal?'<col style="width:12%">':''}</colgroup>
+    <thead><tr><th>${catEsc(cab.item)}</th><th>${catEsc(cab.tipo)}</th><th>${catEsc(cab.det)}</th><th>${catEsc(cab.unid)}</th><th>${catEsc(cab.qtd||'QTD.')}</th><th class="v">${catEsc(cab.unit)}</th>${showTotal?`<th class="v">${catEsc(cab.total)}</th>`:''}</tr></thead><tbody>`;
+  const band=(cls,txt,val)=>`<tr class="${cls}"><td colspan="${showTotal?ncol-1:ncol}" ${cls==='cat-sub'||cls==='cat-tot'?'style="text-align:left"':''}>${catEsc(txt)}</td>${showTotal?`<td class="v">${val===undefined?'':catMoney(val)}</td>`:''}</tr>`;
 
-  if(filtered.length===0){
-    listEl.innerHTML='<div class="catalogo-empty">Nenhum item encontrado</div>';
-    return;
-  }
-
-  listEl.innerHTML=filtered.map(it=>`
-    <div class="catalogo-item" onclick="void(0)">
-      <div class="catalogo-num">${it.num}</div>
-      <div style="flex:1">
-        <div class="catalogo-nome">${it.nome}</div>
-        <div style="font-size:10px;color:var(--muted)">${it.unidade} · <span class="cat-pill cat-${it.categoria}" style="margin:0;padding:1px 6px;font-size:9px">${it.categoria}</span></div>
-      </div>
-      <div style="display:flex;gap:16px;align-items:center">
-        ${(it.qtd&&it.qtd>1)?`<div style="font-size:11px;color:var(--muted)">Qtd: <span style="color:var(--text-primary);font-weight:600">${it.qtd}</span></div>`:''}
-        <div class="catalogo-val">${it.valor_unit>0?brMoney(it.valor_unit):'—'}</div>
-      </div>
-    </div>`).join('');
-
-  if(state.catalogo_itens.length>50&&query.trim()===''){
-    listEl.innerHTML+=`<div class="catalogo-empty">... e mais ${state.catalogo_itens.length-50} itens. Use a busca para filtrar.</div>`;
-  }
+  let secAtual=null,grpAtual=null,somaSec=0,somaGrp=0,somaLote=0,temGrp=false;
+  const fechaGrp=()=>{if(!query&&grpAtual){html+=band('cat-sub','Subtotal — '+grpAtual,somaGrp);}grpAtual=null;somaGrp=0;};
+  const fechaSec=()=>{fechaGrp();if(!query&&secAtual&&temGrp){html+=band('cat-sub','Subtotal — '+secAtual,somaSec);}if(!query&&secAtual&&!temGrp){html+=band('cat-sub','Subtotal — '+secAtual,somaSec);}secAtual=null;somaSec=0;temGrp=false;};
+  itens.forEach(it=>{
+    const sec=it.secao||'',grp=it.grupo||'';
+    if(sec!==secAtual){fechaSec();secAtual=sec;if(sec&&sec!=='GERAL')html+=band('cat-sec',sec);}
+    if(grp!==(grpAtual||'')){fechaGrp();if(grp){grpAtual=grp;temGrp=true;html+=band('cat-grp',grp);}}
+    const tot=it.valor_total||0;
+    somaSec+=tot;somaGrp+=tot;somaLote+=tot;
+    html+=`<tr class="cat-item">
+      <td class="c">${it.num==null?'—':it.num}</td>
+      <td>${catEsc(it.nome)}</td>
+      <td>${it.detalhamento?`<div class="cat-det" onclick="this.classList.toggle('open')" title="Clique para expandir">${catEsc(it.detalhamento)}</div>`:''}</td>
+      <td>${catEsc(it.unidade)}</td>
+      <td class="q">${Number(it.qtd||0).toLocaleString('pt-BR')}</td>
+      <td class="v">${catMoney(it.valor_unit)}</td>
+      ${showTotal?`<td class="v">${catMoney(tot)}</td>`:''}</tr>`;
+  });
+  fechaSec();
+  if(!query)html+=band('cat-tot','TOTAL DO LOTE — '+(_catLote||''),somaLote);
+  html+='</tbody></table>';
+  el.innerHTML=html;
 }
 
 // ══════════════════════════
@@ -2390,10 +2498,10 @@ function buscarItemCatalogo(){
   if(!q||state.catalogo_itens.length===0){sugEl.style.display='none';return;}
 
   const t=q.toLowerCase();
-  const results=state.catalogo_itens.filter(it=>
+  const results=state.catalogo_itens.map((it,i)=>({...it,_i:i})).filter(it=>
     String(it.num)===q||
     it.nome.toLowerCase().includes(t)||
-    it.unidade.toLowerCase().includes(t)
+    (it.unidade||'').toLowerCase().includes(t)
   ).slice(0,12);
 
   if(results.length===0){
@@ -2404,11 +2512,11 @@ function buscarItemCatalogo(){
 
   sugEl.style.display='block';
   sugEl.innerHTML=results.map(it=>`
-    <div onclick="selecionarItemCatalogo(${it.num})" style="display:flex;align-items:flex-start;gap:10px;padding:10px 14px;cursor:pointer;border-bottom:1px solid rgba(46,51,80,.4);transition:background .1s" onmouseover="this.style.background='rgba(99,102,241,.1)'" onmouseout="this.style.background=''">
-      <span style="font-size:12px;font-weight:700;color:var(--accent);background:rgba(99,102,241,.12);padding:2px 7px;border-radius:5px;flex-shrink:0;margin-top:1px">${it.num}</span>
+    <div onclick="selecionarItemCatalogo(${it._i})" style="display:flex;align-items:flex-start;gap:10px;padding:10px 14px;cursor:pointer;border-bottom:1px solid rgba(46,51,80,.4);transition:background .1s" onmouseover="this.style.background='rgba(99,102,241,.1)'" onmouseout="this.style.background=''">
+      <span style="font-size:12px;font-weight:700;color:var(--accent);background:rgba(99,102,241,.12);padding:2px 7px;border-radius:5px;flex-shrink:0;margin-top:1px">${it.num==null?'—':it.num}</span>
       <div style="flex:1;min-width:0">
         <div style="font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${it.nome}</div>
-        <div style="font-size:10px;color:var(--muted);margin-top:2px">${it.unidade} &nbsp;·&nbsp; <span style="color:var(--muted)">${it.categoria}</span></div>
+        <div style="font-size:10px;color:var(--muted);margin-top:2px">${it.unidade} &nbsp;·&nbsp; <span style="color:var(--muted)">${it.categoria}</span>${it.lote?' &nbsp;·&nbsp; '+it.lote.substring(0,22):''}</div>
       </div>
       <div style="font-size:12px;font-weight:700;color:var(--success);flex-shrink:0;text-align:right">
         ${it.valor_unit>0?brMoney(it.valor_unit):'—'}<br>
@@ -2420,8 +2528,8 @@ function buscarItemCatalogo(){
 let _detExpanded=false;
 let _itemSelecionado=null;
 
-function selecionarItemCatalogo(numItem){
-  const item=state.catalogo_itens.find(it=>it.num===numItem);
+function selecionarItemCatalogo(idx){
+  const item=state.catalogo_itens[idx];
   if(!item)return;
   _itemSelecionado=item;
   _detExpanded=false;
@@ -2437,7 +2545,7 @@ function selecionarItemCatalogo(numItem){
   }
 
   // Exibe card de detalhe do item
-  document.getElementById('oc-card-num').textContent='Item #'+item.num;
+  document.getElementById('oc-card-num').textContent='Item #'+(item.num==null?'—':item.num)+(item.lote?' · '+item.lote:'');
   document.getElementById('oc-card-nome').textContent=item.nome;
   document.getElementById('oc-card-unidade').textContent=item.unidade||'—';
   document.getElementById('oc-card-ata').textContent=item.valor_unit>0?brMoney(item.valor_unit)+' / '+item.unidade:'—';
