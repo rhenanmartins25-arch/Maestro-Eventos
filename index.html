@@ -690,6 +690,58 @@ select option{background:var(--surface2)}
   </div>
 </div>
 
+<div class="modal-bg" id="modal-licedit">
+  <div class="modal" style="max-width:640px">
+    <div class="modal-header"><span class="modal-title">✏️ Editar Licitação</span><button class="modal-close" onclick="closeModal('modal-licedit')">✕</button></div>
+    <div class="modal-body">
+      <div class="form-row">
+        <div class="form-group"><label>Nome / Nº da Ata *</label><input id="le-ata" type="text"></div>
+        <div class="form-group"><label>Órgão *</label><input id="le-orgao" type="text"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Número do Contrato</label><input id="le-contrato" type="text"></div>
+        <div class="form-group"><label>Status</label><select id="le-status"><option value="ATIVO">ATIVO</option><option value="ENCERRADO">ENCERRADO</option></select></div>
+      </div>
+      <div class="form-group"><label>Objeto</label><input id="le-objeto" type="text"></div>
+      <div class="form-row">
+        <div class="form-group"><label>Vigência Início</label><input id="le-inicio" type="date"></div>
+        <div class="form-group"><label>Vigência Fim</label><input id="le-fim" type="date"></div>
+      </div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-licedit')">Cancelar</button><button class="btn btn-primary" onclick="salvarLicEdit()">Salvar</button></div>
+  </div>
+</div>
+
+<div class="modal-bg" id="modal-liteme">
+  <div class="modal" style="max-width:720px">
+    <div class="modal-header"><span class="modal-title" id="lie-title">✏️ Editar item</span><button class="modal-close" onclick="closeModal('modal-liteme')">✕</button></div>
+    <div class="modal-body">
+      <div class="form-row">
+        <div class="form-group"><label>Nº do item</label><input id="lie-num" type="text"></div>
+        <div class="form-group"><label>Categoria</label><select id="lie-cat"></select></div>
+      </div>
+      <div class="form-group"><label>Item / Tipo de serviço ou produto *</label><input id="lie-nome" type="text"></div>
+      <div class="form-group"><label>Detalhamento</label><textarea id="lie-det" rows="3"></textarea></div>
+      <div class="form-row">
+        <div class="form-group"><label>Unidade</label><input id="lie-un" type="text"></div>
+        <div class="form-group"><label>Lote</label><input id="lie-lote" type="text" list="lie-lotes"><datalist id="lie-lotes"></datalist></div>
+      </div>
+      <div class="form-row3">
+        <div class="form-group"><label>Quantidade</label><input id="lie-qtd" type="number" step="any" min="0" oninput="lieCalc('qtd')"></div>
+        <div class="form-group"><label>Valor unit. da ATA (R$)</label><input id="lie-vu" type="number" step="any" min="0" oninput="lieCalc('vu')"></div>
+        <div class="form-group"><label>Total da ATA</label><div id="lie-tot" style="padding:9px 0;font-weight:700">R$ 0,00</div></div>
+      </div>
+      <div class="form-row3">
+        <div class="form-group"><label>Custo unit. (R$)</label><input id="lie-cu" type="number" step="any" min="0" oninput="lieCalc('cu')"></div>
+        <div class="form-group"><label>Lucro (%)</label><input id="lie-pct" type="number" step="any" oninput="lieCalc('pct')"></div>
+        <div class="form-group"><label>Custo total</label><div id="lie-ctot" style="padding:9px 0;font-weight:700">R$ 0,00</div></div>
+      </div>
+      <div style="font-size:11px;color:var(--muted)">💡 Informe o custo unitário <b>ou</b> o % de lucro — o outro é calculado.</div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-liteme')">Cancelar</button><button class="btn btn-primary" onclick="salvarItemLic()">Salvar item</button></div>
+  </div>
+</div>
+
 <div class="modal-bg" id="modal-lic">
   <div class="modal" style="max-width:720px">
     <div class="modal-header"><span class="modal-title">📜 Nova Licitação</span><button class="modal-close" onclick="closeModal('modal-lic')">✕</button></div>
@@ -783,7 +835,7 @@ const toOC=r=>({id:r.id,os_id:r.os_id,fornecedor:r.fornecedor||'—',categoria:r
 const toForn=r=>({id:r.id,razao:r.razao,cnpj:r.cnpj||'',categoria:r.categoria||'',contato:r.contato||'',telefone:r.telefone||'',
   email:r.email||'',itens:Array.isArray(r.itens)?r.itens:[]});
 const toLic=r=>{const l={id:r.id,ata:r.ata,orgao:r.orgao||'',objeto:r.objeto||'',contrato:r.contrato||'',inicio:r.inicio||'',fim:r.fim||'',
-  status:r.status||'ATIVO',itens:Array.isArray(r.itens)?r.itens:[]};
+  status:r.status||'ATIVO',itens:Array.isArray(r.itens)?r.itens:[],catalogo:Array.isArray(r.catalogo)?r.catalogo:[]};
   if(r.fonte){l._fonte=r.fonte;l._catalogo=true;} return l;};
 
 
@@ -811,7 +863,7 @@ const PERMISSOES={
 const PERM_ONCLICK=[
   ['openNovaOS(','criarOS'],['openNovaOC(','criarOC'],['confirmarOC(','criarOC'],
   ['openNovoForn(','editarForn'],['editarForn(','editarForn'],
-  ['openNovaLic(','editarLic'],['editarLicInfo(','editarLic'],["excel-upload')",'editarLic'],["excel-upload-modal')",'editarLic'],
+  ['openNovaLic(','editarLic'],['editarLicInfo(','editarLic'],['editarItemLic(','editarLic'],['excluirItemLic(','editarLic'],['excluirLic(','editarLic'],["excel-upload')",'editarLic'],["excel-upload-modal')",'editarLic'],
   ['addCadItem(','editarCad'],['removeCadItem(','editarCad'],
   ['openNovoUsuario(','gerenciarUsuarios'],['redefinirSenhaUsuario(','gerenciarUsuarios'],['voltarStatus(','voltarOS'],['gerarNF(','gerarNF'],['anexarPropostaAceita(','anexarProposta'],['gerarProposta(','gerarProposta']
 ];
@@ -1094,9 +1146,7 @@ async function loadAll(){
   state.licitacoes=li.data.map(toLic);
   await loadUsuarios();
   // catálogo = itens importados da planilha (última licitação com catálogo)
-  const comCat=li.data.filter(r=>Array.isArray(r.catalogo)&&r.catalogo.length);
-  state.catalogo_itens=comCat.length?comCat[comCat.length-1].catalogo:[];
-  if(state.catalogo_itens.length){const f=[...state.licitacoes].reverse().find(l=>l._fonte);renderCatalogo(f?f._fonte:'Catálogo importado',{});}
+  recalcCatalogo();
   dbStatus(true,'Supabase conectado');
   return true;
 }
@@ -1397,48 +1447,22 @@ function renderFornecedores(){
 // ══════════════════════════
 //  RENDER: LICITAÇÕES
 // ══════════════════════════
-function editarLicInfo(licId){
-  const lic=state.licitacoes.find(l=>l.id===licId);
-  if(!lic)return;
-  const novoOrgao=prompt('Órgão / Ministério contratante:',lic.orgao||'');
-  if(novoOrgao===null)return;
-  lic.orgao=novoOrgao.trim()||lic.orgao;
-  const novoObjeto=prompt('Objeto do contrato (descrição):',lic.objeto||'');
-  if(novoObjeto!==null)lic.objeto=novoObjeto.trim()||lic.objeto;
-  const inicio=prompt('Vigência início (AAAA-MM-DD):',lic.inicio||'');
-  if(inicio!==null)lic.inicio=inicio.trim();
-  const fim=prompt('Vigência fim (AAAA-MM-DD):',lic.fim||'');
-  if(fim!==null)lic.fim=fim.trim();
-  renderLicitacoes();
-  showToast('✅ Licitação atualizada!');
-}
-
 function renderLicitacoes(){
+  const _abertos=[...document.querySelectorAll('#lic-container tr[id^="sub-"]')].filter(e=>e.style.display==='table-row').map(e=>e.id);
   document.getElementById('lic-container').innerHTML=state.licitacoes.map(l=>{
     // Agrupar itens por categoria
     const catMap={};
-    (l.itens||[]).forEach(it=>{
+    (l.itens||[]).forEach((it,_i)=>{
       if(!catMap[it.categoria])catMap[it.categoria]={valor_ata:0,valor_item:0,subitens:[]};
       catMap[it.categoria].valor_ata+=it.valor_ata||0;
       catMap[it.categoria].valor_item+=it.valor_item||0;
-      if(it.nome)catMap[it.categoria].subitens.push(it);
+      if(it.nome)catMap[it.categoria].subitens.push(Object.assign({},it,{_i}));
     });
     const catRows=Object.entries(catMap).map(([cat,dados])=>{
       const pct=dados.valor_ata>0?((dados.valor_ata-dados.valor_item)/dados.valor_ata*100).toFixed(1):null;
       const isExtra=cat==='FRETE'||cat==='GASTOS_ADM';
       const subId=`sub-${l.id}-${cat}`;
-      const subItens=dados.subitens.length>0?`
-        <tr id="${subId}" style="display:none"><td colspan="4" style="padding:0">
-          <table style="width:100%;font-size:11px;background:rgba(0,0,0,.2)">
-            <thead><tr><th style="padding:6px 12px">Item</th><th>Unid.</th><th>Qtd</th><th>Vl. Unit. ATA</th></tr></thead>
-            <tbody>${dados.subitens.map(si=>`<tr>
-              <td style="padding:4px 12px;color:var(--muted)">#${si.num||'—'} ${si.nome||''}</td>
-              <td style="font-size:10px;color:var(--muted)">${si.unidade||'—'}</td>
-              <td style="font-size:11px;color:var(--muted)">${si.qtd||1}</td>
-              <td style="font-weight:600">${brMoney(si.valor_unit||0)}</td>
-            </tr>`).join('')}</tbody>
-          </table>
-        </td></tr>`:'';
+      const subItens=dados.subitens.length>0?subItensHTML(l,dados,subId):'';
       return`<tr class="${isExtra?'lic-extra-row':''}" style="cursor:${dados.subitens.length?'pointer':'default'}" onclick="${dados.subitens.length?`toggleSubItens('${subId}')`:''}" title="${dados.subitens.length?'Clique para ver itens':''}">
         <td><span class="cat-pill cat-${cat}" style="margin-bottom:0">${cat}</span>${dados.subitens.length?` <span style="font-size:10px;color:var(--muted)">(${dados.subitens.length} itens) ▼</span>`:''}</td>
         <td style="font-weight:600">${brMoney(dados.valor_ata)}</td>
@@ -1459,12 +1483,202 @@ function renderLicitacoes(){
             <span style="font-size:11px;color:var(--muted)">${l.inicio?l.inicio+' – '+l.fim:''}</span>
             <span class="badge badge-aprovado">${l.status}</span>
             <button class="btn btn-ghost btn-sm" style="font-size:10px;padding:3px 8px" onclick="editarLicInfo(${l.id})">✏️ Editar info</button>
+            <button class="btn btn-ghost btn-sm" style="font-size:10px;padding:3px 8px" onclick="editarItemLic(${l.id},-1)">＋ Item</button>
+            <button class="btn btn-ghost btn-sm" style="font-size:10px;padding:3px 8px;color:var(--danger)" onclick="excluirLic(${l.id})">🗑 Excluir</button>
           </div>
         </div>
         <div style="padding:8px 16px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--border)">${l.objeto}</div>
         <table><thead><tr><th>Categoria</th><th>Valor de Ata</th><th>Valor do Item</th><th>% Lucro</th></tr></thead><tbody>${catRows}</tbody></table>
       </div>`;
   }).join('');
+  _abertos.forEach(id=>{const e=document.getElementById(id);if(e)e.style.display='table-row';});
+}
+
+
+// ══════════════════════════
+//  LICITAÇÕES: editar / excluir / reclassificar
+// ══════════════════════════
+const LIC_CATS=['ALIMENTACAO','AUDIOVISUAL','MOBILIARIO','RH','TRANSPORTE','FRETE','GASTOS_ADM'];
+const r2=v=>Math.round((Number(v)||0)*100)/100;
+async function dbDelete(table,id,ctx){
+  if(!sb)return false;
+  const {error}=await sb.from(table).delete().eq('id',id);
+  if(error){dbErr(ctx,error);return false;}
+  return true;
+}
+const _licTimers={};
+function persistLic(l){
+  if(!(l.id>0))return;
+  clearTimeout(_licTimers[l.id]);
+  _licTimers[l.id]=setTimeout(()=>dbUpdate('licitacoes',l.id,{itens:l.itens,catalogo:l.catalogo||[]},'itens da licitação'),600);
+}
+const catKey=x=>[x.lote||'',x.num==null?'':x.num,x.nome||''].join('|');
+const achaCat=(l,it)=>(l.catalogo||[]).find(c=>catKey(c)===catKey(it));
+function recalcCatalogo(){
+  const com=state.licitacoes.filter(l=>l.catalogo&&l.catalogo.length);
+  state.catalogo_itens=com.length?com[com.length-1].catalogo:[];
+  const panel=document.getElementById('import-panel');
+  if(state.catalogo_itens.length){
+    const f=[...state.licitacoes].reverse().find(l=>l._fonte);
+    renderCatalogo(f?f._fonte:'Catálogo importado',{});
+  }else if(panel)panel.style.display='none';
+}
+function refreshLicTela(l){
+  renderLicitacoes();
+  if(l&&l.catalogo&&l.catalogo===state.catalogo_itens)recalcCatalogo();
+}
+
+function subItensHTML(l,dados,subId){
+  const pode=can('editarLic');
+  const linhas=dados.subitens.map(si=>{
+    const q=si.qtd||1,tot=si.valor_ata!=null?si.valor_ata:q*(si.valor_unit||0),custo=si.valor_item||0;
+    const pct=tot>0?((tot-custo)/tot*100).toFixed(1):null;
+    const cats=[...new Set([...LIC_CATS,si.categoria])];
+    return`<tr>
+      <td style="padding:4px 12px;color:var(--muted)">#${si.num==null?'—':catEsc(si.num)} ${catEsc(si.nome)}${si.lote?`<div style="font-size:10px;opacity:.7">${catEsc(si.lote)}</div>`:''}</td>
+      <td style="font-size:10px;color:var(--muted)">${catEsc(si.unidade||'—')}</td>
+      <td style="font-size:11px;color:var(--muted)">${q}</td>
+      <td style="font-weight:600">${brMoney(si.valor_unit||0)}</td>
+      <td>${brMoney(tot)}</td>
+      <td>${brMoney(custo/q)}</td>
+      <td>${pctPill(pct)}</td>
+      <td><select ${pode?'':'disabled'} onchange="moverItemCategoria(${l.id},${si._i},this.value)" title="Mover para outra categoria" style="font-size:10px;padding:2px 4px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px">${cats.map(c=>`<option value="${c}" ${c===si.categoria?'selected':''}>${c}</option>`).join('')}</select></td>
+      <td style="white-space:nowrap"><button class="btn btn-ghost btn-sm" style="padding:2px 6px" title="Editar item" onclick="editarItemLic(${l.id},${si._i})">✏️</button><button class="btn btn-ghost btn-sm" style="padding:2px 6px;color:var(--danger)" title="Excluir item" onclick="excluirItemLic(${l.id},${si._i})">🗑</button></td>
+    </tr>`;}).join('');
+  return`<tr id="${subId}" style="display:none"><td colspan="4" style="padding:0"><div style="max-height:460px;overflow:auto">
+    <table style="width:100%;font-size:11px;background:rgba(0,0,0,.2)">
+      <thead><tr><th style="padding:6px 12px">Item</th><th>Unid.</th><th>Qtd</th><th>Vl. Unit. ATA</th><th>Total ATA</th><th>Custo unit.</th><th>Lucro</th><th>Categoria</th><th></th></tr></thead>
+      <tbody>${linhas}</tbody></table></div></td></tr>`;
+}
+
+function moverItemCategoria(licId,idx,cat){
+  if(!can('editarLic'))return deny();
+  const l=state.licitacoes.find(x=>x.id===licId);const it=l&&l.itens[idx];if(!it)return;
+  const c=achaCat(l,it);
+  it.categoria=cat;if(c)c.categoria=cat;
+  persistLic(l);refreshLicTela(l);
+  showToast('✅ Item movido para '+cat);
+}
+
+let _licEdit=null;
+function editarItemLic(licId,idx){
+  if(!can('editarLic'))return deny();
+  const l=state.licitacoes.find(x=>x.id===licId);if(!l)return;
+  const novo=idx<0;
+  const it=novo?{categoria:'GASTOS_ADM',qtd:1,valor_unit:0,valor_ata:0,valor_item:0,lote:(l.itens.find(i=>i.lote)||{}).lote||''}:l.itens[idx];
+  if(!it)return;
+  _licEdit={licId,idx,orig:{...it}};
+  const q=it.qtd||1,vu=it.valor_unit!=null?it.valor_unit:(it.valor_ata||0)/q;
+  const c=novo?null:achaCat(l,it);
+  const set=(id,v)=>document.getElementById(id).value=v==null?'':v;
+  document.getElementById('lie-title').textContent=novo?'＋ Novo item — '+l.ata:'✏️ Editar item — '+l.ata;
+  document.getElementById('lie-cat').innerHTML=[...new Set([...LIC_CATS,it.categoria])].map(x=>`<option value="${x}" ${x===it.categoria?'selected':''}>${x}</option>`).join('');
+  set('lie-num',it.num);set('lie-nome',it.nome);set('lie-det',c?c.detalhamento:'');set('lie-un',it.unidade);set('lie-lote',it.lote);
+  set('lie-qtd',q);set('lie-vu',vu);set('lie-cu',r2((it.valor_item||0)/q));
+  document.getElementById('lie-lotes').innerHTML=[...new Set(l.itens.map(i=>i.lote).filter(Boolean))].map(x=>`<option value="${catEsc(x)}">`).join('');
+  lieCalc('cu');
+  openModal('modal-liteme');
+}
+function lieCalc(src){
+  const n=id=>parseFloat(document.getElementById(id).value)||0;
+  const q=n('lie-qtd'),vu=n('lie-vu');
+  let cu=n('lie-cu');
+  if(src==='pct'){cu=vu*(1-n('lie-pct')/100);document.getElementById('lie-cu').value=r2(cu);}
+  else{document.getElementById('lie-pct').value=vu>0?(Math.round((vu-cu)/vu*1000)/10):'';}
+  document.getElementById('lie-tot').textContent=brMoney(q*vu);
+  document.getElementById('lie-ctot').textContent=brMoney(q*cu);
+}
+function salvarItemLic(){
+  if(!can('editarLic'))return deny();
+  const {licId,idx,orig}=_licEdit||{};
+  const l=state.licitacoes.find(x=>x.id===licId);if(!l)return;
+  const v=id=>document.getElementById(id).value;
+  const n=id=>parseFloat(v(id))||0;
+  const nome=v('lie-nome').trim();
+  if(!nome){showToast('⚠️ Informe o nome do item!','var(--warning)');return;}
+  const q=n('lie-qtd')||1,vu=n('lie-vu'),cu=n('lie-cu');
+  const mesmo=idx>=0&&q===(orig.qtd||1)&&Math.abs(vu-(orig.valor_unit!=null?orig.valor_unit:(orig.valor_ata||0)/(orig.qtd||1)))<1e-9;
+  const tot=mesmo&&orig.valor_ata!=null?orig.valor_ata:r2(q*vu);
+  const numRaw=v('lie-num').trim(),numI=parseInt(numRaw,10);
+  const campos={categoria:v('lie-cat'),num:numRaw===''?null:(isNaN(numI)?numRaw:numI),nome,unidade:v('lie-un').trim(),lote:v('lie-lote').trim(),
+    qtd:q,valor_unit:vu,valor_ata:tot,valor_item:r2(cu*q)};
+  const det=v('lie-det').trim();
+  if(idx>=0){
+    const it=l.itens[idx];const c=achaCat(l,orig);
+    Object.assign(it,campos);
+    if(c)Object.assign(c,{categoria:campos.categoria,num:campos.num,nome,unidade:campos.unidade,lote:campos.lote,qtd:q,valor_unit:vu,valor_total:tot,detalhamento:det});
+  }else{
+    const it={fornecedor:'A definir',...campos};
+    const k=l.itens.findIndex(x=>!x.nome&&(x.categoria==='FRETE'||x.categoria==='GASTOS_ADM'));
+    if(k>=0)l.itens.splice(k,0,it);else l.itens.push(it);
+    if(l.catalogo&&l.catalogo.length)l.catalogo.push({num:campos.num,nome,detalhamento:det,unidade:campos.unidade,qtd:q,valor_unit:vu,valor_total:tot,categoria:campos.categoria,lote:campos.lote,secao:'',grupo:''});
+  }
+  persistLic(l);closeModal('modal-liteme');refreshLicTela(l);
+  showToast(idx>=0?'✅ Item atualizado!':'✅ Item adicionado!');
+}
+function excluirItemLic(licId,idx){
+  if(!can('editarLic'))return deny();
+  const l=state.licitacoes.find(x=>x.id===licId);const it=l&&l.itens[idx];if(!it)return;
+  if(!confirm(`Excluir o item "${it.nome||it.categoria}"?`))return;
+  const c=achaCat(l,it);
+  l.itens.splice(idx,1);
+  if(c){const k=l.catalogo.indexOf(c);if(k>=0)l.catalogo.splice(k,1);}
+  persistLic(l);refreshLicTela(l);
+  showToast('🗑 Item excluído');
+}
+
+function editarLicInfo(licId){
+  if(!can('editarLic'))return deny();
+  const l=state.licitacoes.find(x=>x.id===licId);if(!l)return;
+  _licEdit={licId};
+  const iso=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')?d:'';
+  const set=(id,v)=>document.getElementById(id).value=v||'';
+  set('le-ata',l.ata);set('le-orgao',l.orgao);set('le-contrato',l.contrato);set('le-objeto',l.objeto);
+  set('le-inicio',iso(l.inicio));set('le-fim',iso(l.fim));set('le-status',l.status||'ATIVO');
+  openModal('modal-licedit');
+}
+async function salvarLicEdit(){
+  if(!can('editarLic'))return deny();
+  const l=state.licitacoes.find(x=>x.id===(_licEdit||{}).licId);if(!l)return;
+  const v=id=>document.getElementById(id).value.trim();
+  const ata=v('le-ata'),orgao=v('le-orgao');
+  if(!ata||!orgao){showToast('⚠️ Preencha Ata e Órgão!','var(--warning)');return;}
+  if(state.licitacoes.some(x=>x!==l&&x.ata===ata)){showToast('⚠️ Já existe uma licitação com este nome!','var(--warning)');return;}
+  const iso=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'');
+  const ini=v('le-inicio')||(iso(l.inicio)?'':l.inicio||''),fim=v('le-fim')||(iso(l.fim)?'':l.fim||'');
+  const antiga=l.ata;
+  const patch={ata,orgao,contrato:v('le-contrato'),objeto:v('le-objeto'),inicio:ini,fim:fim,status:document.getElementById('le-status').value};
+  Object.assign(l,patch);
+  if(l.id>0)await dbUpdate('licitacoes',l.id,patch,'editar licitação');
+  if(antiga!==ata){
+    for(const o of state.ordens.filter(o=>o.contrato===antiga)){o.contrato=ata;await dbUpdate('ordens_servico',o.id,{contrato:ata},'atualizar contrato da OS');}
+  }
+  closeModal('modal-licedit');renderLicitacoes();
+  showToast('✅ Licitação atualizada!');
+}
+async function excluirLic(id){
+  if(!can('editarLic'))return deny();
+  const l=state.licitacoes.find(x=>x.id===id);if(!l)return;
+  const vinc=state.ordens.filter(o=>o.contrato===l.ata);
+  if(vinc.length){showToast(`🔒 Não é possível excluir: ${vinc.length} OS vinculada(s) a "${l.ata}".`,'var(--danger)');return;}
+  if(!confirm(`Excluir a licitação "${l.ata}" e todos os seus itens?\nEsta ação não pode ser desfeita.`))return;
+  if(l.id>0&&!(await dbDelete('licitacoes',l.id,'excluir licitação')))return;
+  state.licitacoes=state.licitacoes.filter(x=>x!==l);
+  recalcCatalogo();renderLicitacoes();
+  showToast('🗑 Licitação excluída');
+}
+async function substituirImportacoesAnteriores(nomeBase){
+  const ant=state.licitacoes.filter(l=>(l._fonte||/^Importado/i.test(l.objeto||''))&&l.ata!==nomeBase);
+  if(!ant.length)return true;
+  const livres=ant.filter(l=>!state.ordens.some(o=>o.contrato===l.ata));
+  const presas=ant.filter(l=>!livres.includes(l));
+  let msg='A nova planilha vai SUBSTITUIR a importação anterior.\n\nSerá removida(s):\n• '+(livres.map(l=>l.ata).join('\n• ')||'(nenhuma)');
+  if(presas.length)msg+='\n\nSerá mantida(s) (tem OS vinculada):\n• '+presas.map(l=>l.ata).join('\n• ');
+  msg+='\n\nContinuar?';
+  if(!confirm(msg))return false;
+  for(const l of livres){if(l.id>0)await dbDelete('licitacoes',l.id,'remover importação anterior');}
+  state.licitacoes=state.licitacoes.filter(l=>!livres.includes(l));
+  return true;
 }
 
 function toggleSubItens(id){
@@ -2360,12 +2574,14 @@ async function importarDoPlanilha(wb,nomeArquivo){
 
   if(itens.length===0){showToast('⚠️ Nenhum item encontrado. Verifique o formato da planilha.','var(--warning)');return;}
 
+  const _catAnt=state.catalogo_itens;
   state.catalogo_itens=itens;
 
   // Auto-criar licitação a partir da planilha importada
   const nomeBase=nomeArquivo.replace(/\.xlsx?$/i,'');
   // Verificar se já existe uma licitação com esse nome para não duplicar
   const jaExiste=state.licitacoes.find(l=>l.ata===nomeBase||l._fonte===nomeArquivo);
+  if(!jaExiste&&!(await substituirImportacoesAnteriores(nomeBase))){state.catalogo_itens=_catAnt;return;}
   if(!jaExiste && itens.length>0){
     // Montar itens da licitação a partir do catálogo
     // valor_ata = valor total do item na ata (valor_unit * qtd)
@@ -2393,8 +2609,8 @@ async function importarDoPlanilha(wb,nomeArquivo){
       itens:licItens
     };
     const savedImp=await dbInsert('licitacoes',{...novaLic,fonte:nomeArquivo,catalogo:itens},'salvar licitação importada');
-    if(savedImp){state.licitacoes.push(toLic(savedImp));}
-    else{state.licitacoes.push({...novaLic,id:-Date.now(),_fonte:nomeArquivo,_catalogo:true});}
+    if(savedImp){const nl=toLic(savedImp);state.licitacoes.push(nl);if(nl.catalogo.length)state.catalogo_itens=nl.catalogo;}
+    else{state.licitacoes.push({...novaLic,id:-Date.now(),_fonte:nomeArquivo,_catalogo:true,catalogo:itens});}
     renderLicitacoes();
     showToast(`✅ ${itens.length} itens importados e Licitação criada automaticamente!`);
   } else {
@@ -2407,6 +2623,7 @@ async function importarDoPlanilha(wb,nomeArquivo){
         novos.push({categoria:'GASTOS_ADM',fornecedor:'—',valor_ata:0,valor_item:0});
         patch.itens=novos;jaExiste.itens=novos;
       }
+      jaExiste.catalogo=itens;
       dbUpdate('licitacoes',jaExiste.id,patch,'atualizar catálogo');
       renderLicitacoes();
     }
