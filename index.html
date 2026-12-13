@@ -252,6 +252,7 @@ select option{background:var(--surface2)}
       <div class="nav-item" onclick="go('licitacoes')"><span class="ico">📜</span> Licitações</div>
       <div class="nav-item" onclick="go('usuarios')"><span class="ico">👤</span> Usuários</div>
       <div class="nav-section restricted">🔒 Financeiro</div>
+      <div class="nav-item restricted-item" onclick="go('financeiro')"><span class="ico">💰</span> Financeiro</div>
       <div class="nav-item restricted-item" onclick="go('compras')"><span class="ico">🛒</span> Compras / OC</div>
       <div class="nav-item restricted-item" onclick="go('analise')"><span class="ico">📈</span> Análise de Lucro</div>
     </nav>
@@ -420,6 +421,37 @@ select option{background:var(--surface2)}
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- FINANCEIRO -->
+      <div class="screen" id="screen-financeiro">
+        <div class="section-header">
+          <h2>💰 Financeiro</h2>
+          <div style="display:flex;align-items:center;gap:8px"><span style="font-size:12px;color:var(--muted)">Data do evento:</span>
+            <select id="fin-periodo" onchange="renderFinanceiro()" style="width:auto"><option value="todos">Todo o período</option><option value="mes">Este mês</option><option value="passado">Mês passado</option><option value="ano">Este ano</option></select></div>
+        </div>
+        <div class="stats-row" id="fin-kpis1"></div>
+        <div class="stats-row" id="fin-kpis2"></div>
+        <div class="chart-card" style="margin-bottom:20px">
+          <h3>Receita × Custo por mês do evento</h3>
+          <div style="display:flex;gap:16px;font-size:12px;margin-bottom:12px">
+            <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#6366f1;margin-right:6px"></span>Receita (proposta)</span>
+            <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#ec4899;margin-right:6px"></span>Custo (OCs)</span>
+          </div>
+          <div id="fin-mensal"></div>
+        </div>
+        <div class="section-header"><h2>🧾 A faturar <span style="font-size:11px;color:var(--muted);font-weight:400">— OS finalizadas aguardando NF</span></h2></div>
+        <div class="table-wrap" style="margin-bottom:20px"><table>
+          <thead><tr><th>OS</th><th>Cliente</th><th>Evento</th><th>Proposta</th><th>Custo</th><th>Resultado</th><th>Margem bruta</th><th></th></tr></thead>
+          <tbody id="fin-afaturar"></tbody></table></div>
+        <div class="section-header"><h2>✅ NF emitidas</h2></div>
+        <div class="table-wrap" style="margin-bottom:20px"><table>
+          <thead><tr><th>OS</th><th>Cliente</th><th>Evento</th><th>Faturado</th><th>Custo</th><th>Resultado</th><th>Margem bruta</th></tr></thead>
+          <tbody id="fin-faturado"></tbody></table></div>
+        <div class="section-header"><h2>🏢 Compras por fornecedor</h2></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Fornecedor</th><th>OCs</th><th>Confirmadas</th><th>Pendentes</th><th>Total</th></tr></thead>
+          <tbody id="fin-fornecedores"></tbody></table></div>
       </div>
 
       <!-- USUÁRIOS -->
@@ -734,10 +766,10 @@ const ADM='administrador',PROD='produtor',COMP='comprador',FIN='financeiro';
 // >>> Ajuste aqui quem pode o quê (a regra de gravação no banco está em maestro_auth.sql) <<<
 const PERMISSOES={
   telas:{
-    administrador:['dashboard','kanban','ordens','fornecedores','licitacoes','compras','analise','usuarios'],
+    administrador:['dashboard','kanban','ordens','fornecedores','licitacoes','compras','analise','financeiro','usuarios'],
     produtor:['dashboard','kanban','ordens','licitacoes'],
     comprador:['dashboard','kanban','ordens','fornecedores','licitacoes','compras'],
-    financeiro:['dashboard','kanban','ordens','compras','analise']
+    financeiro:['dashboard','kanban','ordens','compras','analise','financeiro']
   },
   acoes:{
     criarOS:[ADM,PROD], editarCad:[ADM,PROD], gerarProposta:[ADM,PROD,FIN], anexarProposta:[ADM,PROD],
@@ -942,6 +974,84 @@ async function salvarUsuario(id,patch){
   else renderUsuarios();
 }
 
+// ══════════════════════════
+//  FINANCEIRO
+// ══════════════════════════
+const FIN_ROTULO_MES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+function finIntervalo(per){
+  const h=new Date(),y=h.getFullYear(),m=h.getMonth();
+  const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  if(per==='mes')return[iso(new Date(y,m,1)),iso(new Date(y,m+1,0))];
+  if(per==='passado')return[iso(new Date(y,m-1,1)),iso(new Date(y,m,0))];
+  if(per==='ano')return[y+'-01-01',y+'-12-31'];
+  return[null,null];
+}
+function finLinha(os){
+  const l=calcOSLucro(os);
+  const margem=l.proposta>0?((l.proposta-l.custo)/l.proposta*100):null;
+  return{os,proposta:l.proposta,custo:l.custo,imposto:l.imposto,resultado:l.resultado,margem};
+}
+function finStat(label,valor,sub){
+  return`<div class="stat-card"><div class="stat-label"><span class="stat-dot" style="background:var(--accent)"></span>${label}</div><div class="stat-value" style="font-size:22px">${valor}</div><div class="stat-sub">${sub}</div></div>`;
+}
+function renderFinanceiro(){
+  if(!podeTela('financeiro'))return;
+  const [ini,fim]=finIntervalo(document.getElementById('fin-periodo').value);
+  const lista=state.ordens.filter(o=>!ini||(o.data>=ini&&o.data<=fim)).map(finLinha);
+  const por=st=>lista.filter(x=>st.includes(x.os.status));
+  const soma=(arr,k)=>arr.reduce((a,x)=>a+x[k],0);
+  const abertas=por(['AGUARDANDO_APROVACAO','EM_COTACAO']);
+  const afaturar=por(['EM_PRODUCAO']);
+  const faturado=por(['FINALIZADO']);
+  const escopo=por(['APROVADO','EM_PRODUCAO','FINALIZADO']);
+  const rec=soma(escopo,'proposta'),cus=soma(escopo,'custo'),imp=soma(escopo,'imposto'),res=soma(escopo,'resultado');
+  const margemLiq=rec>0?(res/rec*100):null;
+  document.getElementById('fin-kpis1').innerHTML=
+    finStat('Propostas em aberto',brMoney(soma(abertas,'proposta')),abertas.length+' OS em aprovação/cotação')+
+    finStat('A faturar',brMoney(soma(afaturar,'proposta')),afaturar.length+' OS aguardando NF')+
+    finStat('Faturado (NF emitida)',brMoney(soma(faturado,'proposta')),faturado.length+' OS faturadas')+
+    finStat('Resultado estimado',brMoney(res),'Após custo e imposto, OS aprovadas em diante');
+  document.getElementById('fin-kpis2').innerHTML=
+    finStat('Receita contratada',brMoney(rec),escopo.length+' OS (aprovadas, a faturar e faturadas)')+
+    finStat('Custo (OCs)',brMoney(cus),'Soma das ordens de compra')+
+    finStat('Imposto ('+(IMPOSTO_DF*100).toFixed(1).replace('.',',')+'%)',brMoney(imp),'Sobre a receita contratada')+
+    finStat('Margem líquida',margemLiq===null?'—':margemLiq.toFixed(1).replace('.',',')+'%','Resultado ÷ receita');
+
+  // mensal
+  const meses={};
+  escopo.forEach(x=>{const k=(x.os.data||'').slice(0,7);if(!k)return;(meses[k]=meses[k]||{r:0,c:0,n:0});meses[k].r+=x.proposta;meses[k].c+=x.custo;meses[k].n++;});
+  const chaves=Object.keys(meses).sort();
+  const max=Math.max(1,...chaves.map(k=>Math.max(meses[k].r,meses[k].c)));
+  const bar=(v,cor,tip)=>`<div title="${tip}" style="display:flex;align-items:center;gap:8px;margin-bottom:2px"><div style="height:10px;border-radius:0 4px 4px 0;background:${cor};width:${Math.max(v/max*100,v>0?1:0)}%;min-width:${v>0?2:0}px"></div><span style="font-size:11px;color:var(--text);white-space:nowrap">${brMoney(v)}</span></div>`;
+  document.getElementById('fin-mensal').innerHTML=chaves.length===0
+    ?'<div style="font-size:12px;color:var(--muted)">Sem OS aprovadas no período.</div>'
+    :chaves.map(k=>{const [a,m]=k.split('-');const d=meses[k];const r=d.r-d.c-d.r*IMPOSTO_DF;
+      return`<div style="display:grid;grid-template-columns:80px 1fr 170px;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)">
+        <div style="font-size:12px;font-weight:600">${FIN_ROTULO_MES[+m-1]}/${a}<div style="font-size:10px;color:var(--muted);font-weight:400">${d.n} OS</div></div>
+        <div>${bar(d.r,'#6366f1','Receita '+k+': '+brMoney(d.r))}${bar(d.c,'#ec4899','Custo '+k+': '+brMoney(d.c))}</div>
+        <div style="font-size:11px;color:var(--muted);text-align:right">Resultado<br><b style="color:var(--text);font-size:13px">${brMoney(r)}</b></div></div>`;}).join('');
+
+  // tabelas
+  const celOS=x=>`<td><a style="color:var(--accent);cursor:pointer;font-weight:600" onclick="openDetail(${x.os.id})">${x.os.numero}</a><div style="font-size:11px;color:var(--muted)">${x.os.titulo}</div></td><td>${x.os.cliente||'—'}</td><td>${fmtDate(x.os.data)}</td>`;
+  const pct=x=>x.margem===null?'<span style="color:var(--muted)">—</span>':pctPill(x.margem.toFixed(1));
+  const vazio=(n,t)=>`<tr><td colspan="${n}" style="color:var(--muted);font-size:12px">${t}</td></tr>`;
+  const ord=(a,b)=>(b.os.data||'').localeCompare(a.os.data||'');
+  document.getElementById('fin-afaturar').innerHTML=afaturar.length===0?vazio(8,'Nenhuma OS aguardando faturamento.')
+    :afaturar.sort(ord).map(x=>`<tr>${celOS(x)}<td>${brMoney(x.proposta)}</td><td>${brMoney(x.custo)}</td><td>${brMoney(x.resultado)}</td><td>${pct(x)}</td><td><button class="btn btn-success btn-sm" onclick="gerarNF(${x.os.id})">🧾 Gerar NF</button></td></tr>`).join('');
+  document.getElementById('fin-faturado').innerHTML=faturado.length===0?vazio(7,'Nenhuma NF emitida no período.')
+    :faturado.sort(ord).map(x=>`<tr>${celOS(x)}<td>${brMoney(x.proposta)}</td><td>${brMoney(x.custo)}</td><td>${brMoney(x.resultado)}</td><td>${pct(x)}</td></tr>`).join('');
+
+  // compras por fornecedor (OCs das OS do período)
+  const idsOS=new Set(lista.map(x=>x.os.id));
+  const forn={};
+  state.ordens_compra.filter(oc=>idsOS.has(oc.os_id)).forEach(oc=>{
+    const f=(forn[oc.fornecedor]=forn[oc.fornecedor]||{n:0,conf:0,pend:0});
+    f.n++;if(oc.status==='CONFIRMADA')f.conf+=oc.valor;else f.pend+=oc.valor;});
+  const fl=Object.entries(forn).sort((a,b)=>(b[1].conf+b[1].pend)-(a[1].conf+a[1].pend));
+  document.getElementById('fin-fornecedores').innerHTML=fl.length===0?vazio(5,'Sem ordens de compra no período.')
+    :fl.map(([n,f])=>`<tr><td><b>${n}</b></td><td>${f.n}</td><td>${brMoney(f.conf)}</td><td>${brMoney(f.pend)}</td><td><b>${brMoney(f.conf+f.pend)}</b></td></tr>`).join('');
+}
+
 async function loadAll(){
   if(!sb){dbStatus(false,'Sem conexão');return false;}
   dbStatus(true,'Carregando...');
@@ -1036,7 +1146,7 @@ function calcOSLucro(os){
 // ══════════════════════════
 //  NAVEGAÇÃO
 // ══════════════════════════
-const PAGE_TITLES={dashboard:'Dashboard',kanban:'Visão Kanban',ordens:'Ordens de Serviço',compras:'🔒 Compras & OC',fornecedores:'Fornecedores Homologados',licitacoes:'Contratos Licitatórios',analise:'🔒 Análise de Lucro',usuarios:'Usuários e Perfis'};
+const PAGE_TITLES={dashboard:'Dashboard',kanban:'Visão Kanban',ordens:'Ordens de Serviço',compras:'🔒 Compras & OC',fornecedores:'Fornecedores Homologados',licitacoes:'Contratos Licitatórios',analise:'🔒 Análise de Lucro',financeiro:'💰 Financeiro',usuarios:'Usuários e Perfis'};
 
 function go(screen){
   if(currentUser&&!podeTela(screen)){showToast('🔒 Sem permissão para esta tela','var(--danger)');return;}
@@ -1049,7 +1159,7 @@ function go(screen){
 }
 
 function render(screen){
-  const map={dashboard:renderDashboard,kanban:renderKanban,ordens:renderOrdens,compras:renderCompras,fornecedores:renderFornecedores,licitacoes:renderLicitacoes,analise:renderAnalise,usuarios:renderUsuarios};
+  const map={dashboard:renderDashboard,kanban:renderKanban,ordens:renderOrdens,compras:renderCompras,fornecedores:renderFornecedores,licitacoes:renderLicitacoes,analise:renderAnalise,financeiro:renderFinanceiro,usuarios:renderUsuarios};
   map[screen]?.();
 }
 
@@ -1791,6 +1901,7 @@ function gerarNF(id){
   closeModal('modal-os-detail');
   showToast('🧾 NF emitida e enviada ao Financeiro!','var(--success)');
   renderDashboard();renderKanban();renderOrdens();
+  if(document.getElementById('screen-financeiro').classList.contains('active'))renderFinanceiro();
 }
 
 // ── OC Detail ──
