@@ -522,9 +522,14 @@ select option{background:var(--surface2)}
     <div class="modal-body">
       <div class="form-group"><label>Título do Evento *</label><input id="f-titulo" type="text" placeholder="Ex: Seminário de Gestão Pública 2024"></div>
       <div class="form-row">
-        <div class="form-group"><label>Data do Evento *</label><input id="f-data" type="date"></div>
-        <div class="form-group"><label>Contrato Licitatório *</label><select id="f-contrato"><option value="">Selecione...</option><option value="ATA-2024-001">ATA-2024-001 — Prefeitura Municipal</option><option value="ATA-2024-003">ATA-2024-003 — Governo do Estado</option></select></div>
+        <div class="form-group"><label>Data Início *</label><input id="f-data" type="date" onchange="syncDataFim()"></div>
+        <div class="form-group"><label>Data Fim</label><input id="f-data-fim" type="date"></div>
       </div>
+      <div class="form-row">
+        <div class="form-group"><label>Horário Início</label><input id="f-hora-ini" type="time"></div>
+        <div class="form-group"><label>Horário Fim</label><input id="f-hora-fim" type="time"></div>
+      </div>
+      <div class="form-group"><label>Contrato Licitatório *</label><select id="f-contrato"><option value="">Selecione...</option><option value="ATA-2024-001">ATA-2024-001 — Prefeitura Municipal</option><option value="ATA-2024-003">ATA-2024-003 — Governo do Estado</option></select></div>
       <div class="form-row">
         <div class="form-group"><label>Local do Evento</label><input id="f-local" type="text" placeholder="Ex: Centro de Convenções"></div>
         <div class="form-group"><label>Cliente / Órgão Solicitante</label><input id="f-cliente" type="text" placeholder="Ex: Secretaria de Educação"></div>
@@ -770,7 +775,7 @@ function dbErr(ctx,error){
 }
 const num=v=>v===null||v===undefined?0:Number(v);
 
-const toOS=r=>({id:r.id,numero:r.numero,titulo:r.titulo,data:r.data,cliente:r.cliente||'',local:r.local||'',contrato:r.contrato||'',
+const toOS=r=>({id:r.id,numero:r.numero,titulo:r.titulo,data:r.data,data_fim:r.data_fim||'',hora_inicio:r.hora_inicio||'',hora_fim:r.hora_fim||'',cliente:r.cliente||'',local:r.local||'',contrato:r.contrato||'',
   produtor:r.produtor||'',comprador:r.comprador||'',proposta:num(r.proposta),status:r.status,descricao:r.descricao||'',
   proposta_aceita:r.proposta_aceita||undefined,logs:Array.isArray(r.logs)?r.logs:[],cad_itens:Array.isArray(r.cad_itens)?r.cad_itens:[]});
 const toOC=r=>({id:r.id,os_id:r.os_id,fornecedor:r.fornecedor||'—',categoria:r.categoria,descricao:r.descricao||'',qtd:num(r.qtd),
@@ -1096,10 +1101,12 @@ async function loadAll(){
   return true;
 }
 
-async function dbInsert(table,row,ctx){
+let _lastDbErr=null;
+async function dbInsert(table,row,ctx,silent){
   if(!sb)return null;
   const {data,error}=await sb.from(table).insert(row).select().single();
-  if(error){dbErr(ctx,error);return null;}
+  _lastDbErr=error||null;
+  if(error){if(!silent)dbErr(ctx,error);return null;}
   return data;
 }
 async function dbUpdate(table,id,patch,ctx){
@@ -1133,6 +1140,14 @@ function pctPill(pct){if(pct===null)return'<span style="color:var(--muted);font-
 
 function brMoney(v){return'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});}
 function fmtDate(d){if(!d)return'—';return new Date(d+'T00:00:00').toLocaleDateString('pt-BR');}
+function fmtHora(h){return h?String(h).slice(0,5):'';}
+function fmtDatas(o){const i=fmtDate(o.data);return(o.data_fim&&o.data_fim!==o.data)?i+' → '+fmtDate(o.data_fim):i;}
+function fmtHoras(o){const a=fmtHora(o.hora_inicio),b=fmtHora(o.hora_fim);return a&&b?a+' às '+b:a?'a partir das '+a:b?'até '+b:'';}
+function fmtPeriodoCel(o){const h=fmtHoras(o);return fmtDatas(o)+(h?`<div style="font-size:11px;color:var(--muted)">🕐 ${h}</div>`:'');}
+function syncDataFim(){
+  const i=document.getElementById('f-data').value,f=document.getElementById('f-data-fim');
+  f.min=i||'';if(i&&(!f.value||f.value<i))f.value=i;
+}
 function nowDt(){return new Date().toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});}
 
 function diasParaEvento(os){
@@ -1267,7 +1282,7 @@ function renderDashboard(){
       ${ativas.map(o=>`<tr>
         <td><span class="link" onclick="openDetail(${o.id})">${o.numero}</span></td>
         <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${o.titulo}</td>
-        <td>${fmtDate(o.data)}</td>
+        <td>${fmtPeriodoCel(o)}</td>
         <td style="font-size:11px;color:var(--muted)">${o.comprador||'—'}</td>
         <td>${statusBadge(o.status)}</td>
         <td>${diasBadge(o)}</td>
@@ -1301,7 +1316,7 @@ function renderKanban(){
           <div class="kcard" onclick="openDetail(${o.id})">
             <div class="kcard-os">${o.numero}</div>
             <div class="kcard-title">${o.titulo}</div>
-            <div class="kcard-meta"><span>📅 ${fmtDate(o.data)}</span> ${diasBadge(o)}</div>
+            <div class="kcard-meta"><span>📅 ${fmtDatas(o)}</span> ${diasBadge(o)}</div>${fmtHoras(o)?`<div class="kcard-meta" style="margin-top:4px"><span>🕐 ${fmtHoras(o)}</span></div>`:''}
             <div class="kcard-meta" style="margin-top:4px">
               <span class="kcard-responsible">🎬 ${o.produtor||'—'}</span>
               <span class="kcard-comprador">🛒 ${o.comprador||'—'}</span>
@@ -1324,7 +1339,7 @@ function renderOrdens(){
     <tr>
       <td><span class="link" onclick="openDetail(${o.id})">${o.numero}</span></td>
       <td>${o.titulo}</td>
-      <td>${fmtDate(o.data)}</td>
+      <td>${fmtPeriodoCel(o)}</td>
       <td>${diasBadge(o)}</td>
       <td style="font-size:12px">${o.cliente}</td>
       <td style="font-size:12px">${o.produtor||'—'}</td>
@@ -1674,7 +1689,7 @@ function openNovaOS(){
     sel.innerHTML='<option value="">Selecione...</option>'+lics.map(l=>`<option value="${l.ata}">${l.ata}${l.orgao?' — '+l.orgao:''}</option>`).join('');
   }
   // Limpar campos
-  ['f-titulo','f-data','f-local','f-cliente','f-desc','f-proposta'].forEach(id=>{
+  ['f-titulo','f-data','f-data-fim','f-hora-ini','f-hora-fim','f-local','f-cliente','f-desc','f-proposta'].forEach(id=>{
     const el=document.getElementById(id);if(el)el.value='';
   });
   openModal('modal-os');
@@ -1683,9 +1698,14 @@ async function salvarOS(){
   if(!(can('criarOS')))return deny();
   const titulo=document.getElementById('f-titulo').value.trim();
   const data=document.getElementById('f-data').value;
-  if(!titulo||!data){showToast('⚠️ Preencha título e data!','var(--warning)');return;}
+  if(!titulo||!data){showToast('⚠️ Preencha título e data de início!','var(--warning)');return;}
+  const dataFim=document.getElementById('f-data-fim').value||data;
+  const horaIni=document.getElementById('f-hora-ini').value;
+  const horaFim=document.getElementById('f-hora-fim').value;
+  if(dataFim<data){showToast('⚠️ A data fim não pode ser antes da data início!','var(--warning)');return;}
+  if(dataFim===data&&horaIni&&horaFim&&horaFim<=horaIni){showToast('⚠️ O horário fim deve ser depois do horário início!','var(--warning)');return;}
   const logs=[{acao:'OS criada',user:usuarioNome(),dt:nowDt()}];
-  const row={numero:'TMP-'+Date.now(),titulo,data,
+  const row={numero:'TMP-'+Date.now(),titulo,data,data_fim:dataFim,hora_inicio:horaIni||null,hora_fim:horaFim||null,
     cliente:document.getElementById('f-cliente').value.trim()||'Cliente',
     local:document.getElementById('f-local').value.trim(),
     contrato:document.getElementById('f-contrato').value||'',
@@ -1693,16 +1713,21 @@ async function salvarOS(){
     comprador:document.getElementById('f-comprador').value,
     proposta:parseFloat(document.getElementById('f-proposta').value)||0,
     status:'EM_CADASTRAMENTO',logs,cad_itens:[]};
-  const saved=await dbInsert('ordens_servico',row,'criar OS');
+  let saved=await dbInsert('ordens_servico',row,'criar OS',true),semColunas=false;
+  if(!saved&&/data_fim|hora_inicio|hora_fim/.test((_lastDbErr&&_lastDbErr.message)||'')){
+    const r2={...row};delete r2.data_fim;delete r2.hora_inicio;delete r2.hora_fim;
+    saved=await dbInsert('ordens_servico',r2,'criar OS');semColunas=true;
+  }else if(!saved){dbErr('criar OS',_lastDbErr);return;}
   if(!saved)return;
   const numero=`OS-${new Date().getFullYear()}-${String(saved.id).padStart(5,'0')}`;
   await dbUpdate('ordens_servico',saved.id,{numero},'numerar OS');
   saved.numero=numero;
-  state.ordens.push(toOS(saved));
+  state.ordens.push(toOS({...saved,data_fim:dataFim,hora_inicio:horaIni,hora_fim:horaFim}));
   closeModal('modal-os');
-  ['f-titulo','f-data','f-local','f-cliente','f-desc','f-proposta'].forEach(x=>document.getElementById(x).value='');
+  ['f-titulo','f-data','f-data-fim','f-hora-ini','f-hora-fim','f-local','f-cliente','f-desc','f-proposta'].forEach(x=>document.getElementById(x).value='');
   document.getElementById('f-contrato').value='';
-  showToast('✅ OS criada com sucesso!','var(--success)');
+  if(semColunas)showToast('⚠️ OS criada, mas datas/horários NÃO foram salvos no banco. Rode o maestro_schema_v3.sql no Supabase.','var(--warning)');
+  else showToast('✅ OS criada com sucesso!','var(--success)');
   renderDashboard();
   renderKanban();
   renderOrdens();
@@ -1724,7 +1749,8 @@ function openDetail(id){
 
   document.getElementById('detail-info').innerHTML=`
     <div class="detail-row"><span class="detail-key">Cliente</span><span class="detail-val">${os.cliente}</span></div>
-    <div class="detail-row"><span class="detail-key">Data</span><span class="detail-val">${fmtDate(os.data)}</span></div>
+    <div class="detail-row"><span class="detail-key">Data</span><span class="detail-val">${fmtDatas(os)}</span></div>
+    ${fmtHoras(os)?`<div class="detail-row"><span class="detail-key">Horário</span><span class="detail-val">${fmtHoras(os)}</span></div>`:''}
     ${prazoStr}
     <div class="detail-row"><span class="detail-key">Local</span><span class="detail-val">${os.local||'—'}</span></div>
     <div class="detail-row"><span class="detail-key">Produtor</span><span class="detail-val">${os.produtor||'—'}</span></div>
