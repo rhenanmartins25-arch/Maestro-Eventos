@@ -549,7 +549,7 @@ select option{background:var(--surface2)}
 
 <!-- Detalhe OS -->
 <div class="modal-bg" id="modal-os-detail">
-  <div class="modal" style="max-width:760px">
+  <div class="modal" id="detail-modal-box" style="max-width:760px">
     <div class="modal-header"><span class="modal-title" id="detail-title"></span><button class="modal-close" onclick="closeModal('modal-os-detail')">✕</button></div>
     <div class="modal-body">
       <div class="progress-steps" id="detail-progress"></div>
@@ -571,13 +571,13 @@ select option{background:var(--surface2)}
       <div class="detail-card" id="cad-itens-section" style="display:none">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
           <h3 style="margin:0">📝 Cadastramento de Itens</h3>
-          <button class="btn btn-ghost btn-sm" onclick="addCadItem()">＋ Adicionar Item</button>
+          <button class="btn btn-ghost btn-sm" id="cad-add-btn" onclick="addCadItem()">＋ Adicionar Item</button>
         </div>
-        <table style="width:100%;font-size:12px">
-          <thead><tr><th>Categoria</th><th>Item / Descrição</th><th>Qtd</th><th>Unitário (R$)</th><th>Total</th><th></th></tr></thead>
+        <div style="overflow-x:auto"><table style="width:100%;font-size:12px">
+          <thead id="cad-itens-head"><tr><th>Categoria</th><th>Item / Descrição</th><th>Qtd</th><th>Unitário (R$)</th><th>Total</th><th></th></tr></thead>
           <tbody id="cad-itens-body"></tbody>
-        </table>
-        <div style="font-size:11px;color:var(--muted);margin-top:8px;font-style:italic">* Estes itens serão usados na Proposta Inicial. Após gerar a proposta, as OCs podem ser criadas normalmente.</div>
+        </table></div>
+        <div id="cad-itens-note" style="font-size:11px;color:var(--muted);margin-top:8px;font-style:italic">* Estes itens serão usados na Proposta Inicial. Após gerar a proposta, as OCs podem ser criadas normalmente.</div>
       </div>
       <div class="detail-card" id="oc-section">
         <h3>Ordens de Compra Vinculadas</h3>
@@ -744,6 +744,22 @@ select option{background:var(--surface2)}
   </div>
 </div>
 
+<div class="modal-bg" id="modal-vinc">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-header"><span class="modal-title">🔗 Vincular Fornecedor</span><button class="modal-close" onclick="closeModal('modal-vinc')">✕</button></div>
+    <div class="modal-body">
+      <div class="form-group"><label>Item da OS</label><select id="vinc-item" onchange="vincPreencher(parseInt(this.value))"></select></div>
+      <div class="form-group"><label>Fornecedor (da tela Fornecedores) *</label><select id="vinc-forn" onchange="vincTrocouForn()"></select></div>
+      <div class="form-row">
+        <div class="form-group"><label>Valor do fornecedor — unitário (R$) *</label><input id="vinc-vforn" type="number" step="any" min="0"></div>
+        <div class="form-group"><label>Valor da ATA — unitário (R$)</label><input id="vinc-vata" type="number" step="any" min="0"></div>
+      </div>
+      <div id="vinc-hint" style="font-size:11px;color:var(--muted)"></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-ghost" id="vinc-remover" style="color:var(--danger);margin-right:auto" onclick="removerVinculo()">Remover vínculo</button><button class="btn btn-ghost" onclick="closeModal('modal-vinc')">Cancelar</button><button class="btn btn-primary" onclick="salvarVinculo()">Salvar vínculo</button></div>
+  </div>
+</div>
+
 <div class="modal-bg" id="modal-lic">
   <div class="modal" style="max-width:720px">
     <div class="modal-header"><span class="modal-title">📜 Nova Licitação</span><button class="modal-close" onclick="closeModal('modal-lic')">✕</button></div>
@@ -865,7 +881,7 @@ const PERMISSOES={
   },
   acoes:{
     criarOS:[ADM,PROD], editarCad:[ADM,PROD], gerarProposta:[ADM,PROD,FIN], anexarProposta:[ADM,PROD],
-    criarOC:[ADM,COMP], editarForn:[ADM,COMP], editarLic:[ADM], voltarOS:[ADM], excluirOS:[ADM], gerarNF:[ADM,FIN],
+    criarOC:[ADM,COMP], editarForn:[ADM,COMP], editarLic:[ADM], voltarOS:[ADM], excluirOS:[ADM], vincularForn:[ADM,COMP], gerarNF:[ADM,FIN],
     verLucro:[ADM,FIN], gerenciarUsuarios:[ADM]
   },
   // quem pode avançar a OS a partir de cada status
@@ -876,7 +892,7 @@ const PERM_ONCLICK=[
   ['openNovoForn(','editarForn'],['editarForn(','editarForn'],
   ['openNovaLic(','editarLic'],['editarLicInfo(','editarLic'],['editarItemLic(','editarLic'],['aplicarRegraRH(','editarLic'],['excluirItemLic(','editarLic'],['excluirLic(','editarLic'],["excel-upload')",'editarLic'],["excel-upload-modal')",'editarLic'],
   ['addCadItem(','editarCad'],['removeCadItem(','editarCad'],
-  ['openNovoUsuario(','gerenciarUsuarios'],['redefinirSenhaUsuario(','gerenciarUsuarios'],['voltarStatus(','voltarOS'],['excluirOS(','excluirOS'],['gerarNF(','gerarNF'],['anexarPropostaAceita(','anexarProposta'],['gerarProposta(','gerarProposta']
+  ['openNovoUsuario(','gerenciarUsuarios'],['redefinirSenhaUsuario(','gerenciarUsuarios'],['voltarStatus(','voltarOS'],['excluirOS(','excluirOS'],['abrirVinculo(','vincularForn'],['gerarNF(','gerarNF'],['anexarPropostaAceita(','anexarProposta'],['gerarProposta(','gerarProposta']
 ];
 let currentUser=null;
 const usuarioNome=()=>currentUser?currentUser.nome:'—';
@@ -1371,7 +1387,7 @@ function renderKanban(){
     col.innerHTML=`
       <div class="kanban-header">
         <span class="kanban-title">${STATUS_LABELS[status]}</span>
-        <span style="display:flex;align-items:center;gap:6px">${status==='EM_COTACAO'?'<button class="btn btn-ghost btn-sm" style="font-size:10px;padding:2px 8px" onclick="openNovoForn()">＋ Fornecedor</button>':''}<span class="kanban-badge">${cards.length}</span></span>
+        <span class="kanban-badge">${cards.length}</span>
       </div>
       <div class="kanban-cards">
         ${cards.length===0?'<div class="kanban-empty">Vazio</div>':cards.map(o=>`
@@ -2010,7 +2026,8 @@ function openDetail(id){
   const isCad=os.status==='EM_CADASTRAMENTO';
   document.getElementById('detail-lucro').style.display=isCad?'none':'block';
   document.getElementById('cad-itens-section').style.display='block';
-  document.getElementById('oc-section').style.display=isCad?'none':'block';
+  const isAprov=os.status==='AGUARDANDO_APROVACAO',isCot=os.status==='EM_COTACAO';
+  document.getElementById('oc-section').style.display=(isCad||isAprov||isCot)?'none':'block';
   {
     // Itens cadastrados: visíveis e editáveis em TODOS os status
     const cadItens=os.cad_itens||[];
@@ -2026,6 +2043,7 @@ function openDetail(id){
         </tr>`).join('');
     window._currentOsId=os.id;
   }
+  ajustarCadSection(os);
 
   const ocs=state.ordens_compra.filter(oc=>oc.os_id===id);
   document.getElementById('detail-oc').innerHTML=ocs.length===0
@@ -2060,7 +2078,7 @@ function openDetail(id){
     foot.innerHTML+=`<button class="btn btn-primary" onclick="avancarStatus(${os.id})">Iniciar Cotação →</button>`;
   }else if(os.status==='EM_COTACAO'){
     // Sem Proposta Inicial aqui
-    foot.innerHTML+=`<button class="btn btn-ghost" style="border:1px solid var(--accent);color:var(--accent)" onclick="openNovoForn()">🏢 Adicionar Fornecedor</button>`;
+    foot.innerHTML+=`<button class="btn btn-ghost" style="border:1px solid var(--accent);color:var(--accent)" onclick="abrirVinculo(${os.id},-1)">🔗 Vincular Fornecedor</button>`;
     foot.innerHTML+=`<button class="btn btn-primary" onclick="avancarStatus(${os.id})">Aprovar →</button>`;
   }else if(os.status==='APROVADO'){
     foot.innerHTML+=`<button class="btn btn-warning" onclick="gerarProposta(${os.id},'relatorio')">📋 Gerar Relatório</button>`;
@@ -2131,6 +2149,113 @@ function setCadField(osId,idx,field,val){
     const totalEl=document.getElementById('cad-total-'+idx);
     if(totalEl)totalEl.textContent=brMoney(it.qtd*it.unit);
   }
+}
+
+
+// ══════════════════════════
+//  COTAÇÃO: itens (somente leitura) + vínculo de fornecedor
+// ══════════════════════════
+function catalogoDoItem(desc){
+  const n=normTxt(desc).trim();if(n.length<4)return null;
+  const cat=state.catalogo_itens||[];
+  return cat.find(c=>normTxt(c.nome).trim()===n)||cat.find(c=>{const m=normTxt(c.nome).trim();return m.length>=4&&(m.includes(n)||n.includes(m));})||null;
+}
+function ataUnitDoItem(it){
+  if(it.valor_ata!=null&&it.valor_ata!=='')return Number(it.valor_ata);
+  const c=catalogoDoItem(it.descricao);return c?c.valor_unit:null;
+}
+function ajustarCadSection(os){
+  const cot=os.status==='EM_COTACAO';
+  document.getElementById('detail-modal-box').style.maxWidth=cot?'1180px':'760px';
+  const head=document.getElementById('cad-itens-head'),add=document.getElementById('cad-add-btn'),note=document.getElementById('cad-itens-note');
+  if(!cot){
+    head.innerHTML='<tr><th>Categoria</th><th>Item / Descrição</th><th>Qtd</th><th>Unitário (R$)</th><th>Total</th><th></th></tr>';
+    add.style.display='';
+    note.textContent='* Estes itens serão usados na Proposta Inicial. Após gerar a proposta, as OCs podem ser criadas normalmente.';
+    return;
+  }
+  add.style.display='none';
+  head.innerHTML='<tr><th>Categoria</th><th>Item</th><th>Qtd</th><th>Unit.</th><th>Total</th><th>ATA</th><th>Fornecedor</th><th>Valor Fornecedor</th><th>% de Lucro</th><th>Status</th></tr>';
+  note.textContent='* Itens somente para consulta. % de lucro = (ATA − valor do fornecedor) ÷ ATA; quando o item não tem ATA, usa o Total.';
+  const its=os.cad_itens||[];
+  const sub=t=>`<div style="font-size:10px;color:var(--muted)">${t}</div>`;
+  document.getElementById('cad-itens-body').innerHTML=its.length===0
+    ?'<tr><td colspan="10" style="color:var(--muted);font-size:12px;padding:12px">Nenhum item cadastrado nesta OS.</td></tr>'
+    :its.map((it,i)=>{
+      const q=it.qtd||1,tot=q*(it.unit||0);
+      const ataU=ataUnitDoItem(it),ataT=ataU!=null?ataU*q:null;
+      const custoT=it.valor_forn!=null&&it.valor_forn!==''?it.valor_forn*q:null;
+      const base=ataT>0?ataT:tot;
+      const pct=custoT!=null&&base>0?((base-custoT)/base*100).toFixed(1):null;
+      const vinc=!!it.fornecedor_id;
+      return`<tr>
+        <td><span class="cat-pill cat-${it.categoria}" style="margin-bottom:0;font-size:10px">${it.categoria}</span></td>
+        <td style="font-size:12px">${catEsc(it.descricao)}</td>
+        <td style="font-size:12px;color:var(--muted)">${q}</td>
+        <td style="font-size:12px;white-space:nowrap">${brMoney(it.unit)}</td>
+        <td style="font-weight:600;white-space:nowrap">${brMoney(tot)}</td>
+        <td style="font-size:12px;white-space:nowrap">${ataT!=null?brMoney(ataT)+sub(brMoney(ataU)+' un.'):'—'}</td>
+        <td style="font-size:12px">${vinc?catEsc(it.fornecedor):'<span style="color:var(--muted)">—</span>'}<div><button class="btn btn-ghost btn-sm" style="font-size:10px;padding:1px 6px" onclick="abrirVinculo(${os.id},${i})">${vinc?'✏️ Alterar':'🔗 Vincular'}</button></div></td>
+        <td style="font-size:12px;white-space:nowrap">${custoT!=null?brMoney(custoT)+sub(brMoney(it.valor_forn)+' un.'):'—'}</td>
+        <td>${pctPill(pct)}</td>
+        <td><span style="font-size:11px;font-weight:600;color:${vinc?'var(--success)':'var(--warning)'}">${vinc?'Cotado':'Sem fornecedor'}</span></td>
+      </tr>`;}).join('');
+}
+let _vinc=null;
+function abrirVinculo(osId,idx){
+  if(!can('vincularForn'))return deny();
+  const os=state.ordens.find(o=>o.id===osId);if(!os)return;
+  const its=os.cad_itens||[];
+  if(!its.length){showToast('⚠️ Esta OS não tem itens cadastrados.','var(--warning)');return;}
+  if(!state.fornecedores.length){showToast('⚠️ Nenhum fornecedor cadastrado. Cadastre na tela Fornecedores.','var(--warning)');return;}
+  if(idx==null||idx<0){const k=its.findIndex(i=>!i.fornecedor_id);idx=k>=0?k:0;}
+  _vinc={osId};
+  document.getElementById('vinc-item').innerHTML=its.map((it,i)=>`<option value="${i}" ${i===idx?'selected':''}>${i+1}. ${catEsc(it.descricao||'(sem descrição)')} — ${it.categoria}${it.fornecedor_id?' ✓':''}</option>`).join('');
+  vincPreencher(idx);
+  openModal('modal-vinc');
+}
+function vincPreencher(idx){
+  const os=state.ordens.find(o=>o.id===_vinc.osId);const it=os.cad_itens[idx];if(!it)return;
+  const forns=[...state.fornecedores].sort((a,b)=>(b.categoria===it.categoria)-(a.categoria===it.categoria)||a.razao.localeCompare(b.razao));
+  document.getElementById('vinc-forn').innerHTML='<option value="">Selecione...</option>'+forns.map(f=>`<option value="${f.id}" ${f.id===it.fornecedor_id?'selected':''}>${catEsc(f.razao)} — ${f.categoria}${f.categoria===it.categoria?' ★':''}</option>`).join('');
+  document.getElementById('vinc-vforn').value=it.valor_forn!=null?it.valor_forn:'';
+  const ata=ataUnitDoItem(it);
+  document.getElementById('vinc-vata').value=ata!=null?ata:'';
+  document.getElementById('vinc-remover').style.display=it.fornecedor_id?'':'none';
+  document.getElementById('vinc-hint').textContent='★ = fornecedor da mesma categoria do item. O valor do fornecedor é preenchido pela lista de itens do fornecedor, quando o nome coincide.';
+  if(!it.fornecedor_id)document.getElementById('vinc-vforn').value='';
+}
+function vincTrocouForn(){
+  const os=state.ordens.find(o=>o.id===_vinc.osId);const it=os.cad_itens[parseInt(document.getElementById('vinc-item').value)];
+  const f=state.fornecedores.find(x=>x.id===parseInt(document.getElementById('vinc-forn').value));if(!f||!it)return;
+  const n=normTxt(it.descricao).trim();
+  const m=(f.itens||[]).find(x=>{const k=normTxt(x.nome).trim();return k&&n&&(k===n||k.includes(n)||n.includes(k));});
+  if(m&&m.custo)document.getElementById('vinc-vforn').value=m.custo;
+}
+function salvarVinculo(){
+  if(!can('vincularForn'))return deny();
+  const os=state.ordens.find(o=>o.id===_vinc.osId);if(!os)return;
+  const idx=parseInt(document.getElementById('vinc-item').value);const it=os.cad_itens[idx];
+  const fid=parseInt(document.getElementById('vinc-forn').value);
+  const f=state.fornecedores.find(x=>x.id===fid);
+  const vf=parseFloat(document.getElementById('vinc-vforn').value);
+  if(!f){showToast('⚠️ Selecione o fornecedor!','var(--warning)');return;}
+  if(isNaN(vf)||vf<0){showToast('⚠️ Informe o valor do fornecedor!','var(--warning)');return;}
+  const va=parseFloat(document.getElementById('vinc-vata').value);
+  it.fornecedor_id=f.id;it.fornecedor=f.razao;it.valor_forn=vf;
+  if(!isNaN(va))it.valor_ata=va;else delete it.valor_ata;
+  os.logs.push({acao:`Fornecedor ${f.razao} vinculado ao item "${it.descricao}"`,user:usuarioNome(),dt:nowDt()});
+  persistCadDebounced(os.id);dbUpdate('ordens_servico',os.id,{logs:os.logs},'log do vínculo');
+  closeModal('modal-vinc');openDetail(os.id);
+  showToast('✅ Fornecedor vinculado!');
+}
+function removerVinculo(){
+  if(!can('vincularForn'))return deny();
+  const os=state.ordens.find(o=>o.id===_vinc.osId);if(!os)return;
+  const it=os.cad_itens[parseInt(document.getElementById('vinc-item').value)];if(!it)return;
+  delete it.fornecedor_id;delete it.fornecedor;delete it.valor_forn;
+  persistCadDebounced(os.id);closeModal('modal-vinc');openDetail(os.id);
+  showToast('Vínculo removido');
 }
 
 function removeCadItem(osId,idx){
