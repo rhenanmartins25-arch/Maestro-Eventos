@@ -152,6 +152,7 @@ select option{background:var(--surface2)}
 .cat-RH{background:rgba(16,185,129,.12);color:#34d399}
 .cat-TRANSPORTE{background:rgba(59,130,246,.12);color:#60a5fa}
 .cat-FRETE{background:rgba(139,92,246,.12);color:#a78bfa}
+.cat-A_CLASSIFICAR{background:rgba(148,163,184,.15);color:#cbd5e1}
 .cat-GASTOS_ADM{background:rgba(239,68,68,.12);color:#fb923c}
 .section-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
 .section-header h2{font-size:14px;font-weight:600}
@@ -836,8 +837,19 @@ const toOC=r=>({id:r.id,os_id:r.os_id,fornecedor:r.fornecedor||'—',categoria:r
   valor_unit:num(r.valor_unit),valor:num(r.valor),valor_ata:num(r.valor_ata),status:r.status});
 const toForn=r=>({id:r.id,razao:r.razao,cnpj:r.cnpj||'',categoria:r.categoria||'',contato:r.contato||'',telefone:r.telefone||'',
   email:r.email||'',itens:Array.isArray(r.itens)?r.itens:[]});
+// GASTOS_ADM não existe em licitação: itens reais viram A_CLASSIFICAR; linhas-vazias (sem nome e valor 0) são removidas
+function migrarGastosAdm(l){
+  let mudou=false;
+  const antes=l.itens.length;
+  l.itens=l.itens.filter(i=>!(i.categoria==='GASTOS_ADM'&&!i.nome&&!(i.valor_ata>0)));
+  if(l.itens.length!==antes)mudou=true;
+  l.itens.forEach(i=>{if(i.categoria==='GASTOS_ADM'){i.categoria='A_CLASSIFICAR';mudou=true;}});
+  (l.catalogo||[]).forEach(i=>{if(i.categoria==='GASTOS_ADM'){i.categoria='A_CLASSIFICAR';mudou=true;}});
+  return mudou;
+}
 const toLic=r=>{const l={id:r.id,ata:r.ata,orgao:r.orgao||'',objeto:r.objeto||'',contrato:r.contrato||'',inicio:r.inicio||'',fim:r.fim||'',
   status:r.status||'ATIVO',itens:Array.isArray(r.itens)?r.itens:[],catalogo:Array.isArray(r.catalogo)?r.catalogo:[]};
+  l._migrou=migrarGastosAdm(l);
   if(r.fonte){l._fonte=r.fonte;l._catalogo=true;} return l;};
 
 
@@ -1146,6 +1158,7 @@ async function loadAll(){
   state.ordens_compra=oc.data.map(toOC);
   state.fornecedores=fo.data.map(toForn);
   state.licitacoes=li.data.map(toLic);
+  state.licitacoes.filter(l=>l._migrou&&l.id>0).forEach(l=>{delete l._migrou;dbUpdate('licitacoes',l.id,{itens:l.itens,catalogo:l.catalogo||[]},'remover Gastos Adm. da licitação');});
   await loadUsuarios();
   // catálogo = itens importados da planilha (última licitação com catálogo)
   recalcCatalogo();
@@ -1463,7 +1476,7 @@ function renderLicitacoes(){
     });
     const catRows=Object.entries(catMap).map(([cat,dados])=>{
       const pct=dados.valor_ata>0?((dados.valor_ata-dados.valor_item)/dados.valor_ata*100).toFixed(1):null;
-      const isExtra=cat==='FRETE'||cat==='GASTOS_ADM';
+      const isExtra=cat==='FRETE';
       const subId=`sub-${l.id}-${cat}`;
       const subItens=dados.subitens.length>0?subItensHTML(l,dados,subId):'';
       return`<tr class="${isExtra?'lic-extra-row':''}" style="cursor:${dados.subitens.length?'pointer':'default'}" onclick="${dados.subitens.length?`toggleSubItens('${subId}')`:''}" title="${dados.subitens.length?'Clique para ver itens':''}">
@@ -1502,7 +1515,7 @@ function renderLicitacoes(){
 // ══════════════════════════
 //  LICITAÇÕES: editar / excluir / reclassificar
 // ══════════════════════════
-const LIC_CATS=['ALIMENTACAO','AUDIOVISUAL','MOBILIARIO','RH','TRANSPORTE','FRETE','GASTOS_ADM'];
+const LIC_CATS=['ALIMENTACAO','AUDIOVISUAL','MOBILIARIO','RH','TRANSPORTE','FRETE','A_CLASSIFICAR'];
 const r2=v=>Math.round((Number(v)||0)*100)/100;
 async function dbDelete(table,id,ctx){
   if(!sb)return false;
@@ -1579,7 +1592,7 @@ function editarItemLic(licId,idx){
   if(!can('editarLic'))return deny();
   const l=state.licitacoes.find(x=>x.id===licId);if(!l)return;
   const novo=idx<0;
-  const it=novo?{categoria:'GASTOS_ADM',qtd:1,valor_unit:0,valor_ata:0,valor_item:0,lote:(l.itens.find(i=>i.lote)||{}).lote||''}:l.itens[idx];
+  const it=novo?{categoria:'A_CLASSIFICAR',qtd:1,valor_unit:0,valor_ata:0,valor_item:0,lote:(l.itens.find(i=>i.lote)||{}).lote||''}:l.itens[idx];
   if(!it)return;
   _licEdit={licId,idx,orig:{...it}};
   const q=it.qtd||1,vu=it.valor_unit!=null?it.valor_unit:(it.valor_ata||0)/q;
@@ -1623,7 +1636,7 @@ function salvarItemLic(){
     if(c)Object.assign(c,{categoria:campos.categoria,num:campos.num,nome,unidade:campos.unidade,lote:campos.lote,qtd:q,valor_unit:vu,valor_total:tot,detalhamento:det});
   }else{
     const it={fornecedor:'A definir',...campos};
-    const k=l.itens.findIndex(x=>!x.nome&&(x.categoria==='FRETE'||x.categoria==='GASTOS_ADM'));
+    const k=l.itens.findIndex(x=>!x.nome&&x.categoria==='FRETE');
     if(k>=0)l.itens.splice(k,0,it);else l.itens.push(it);
     if(l.catalogo&&l.catalogo.length)l.catalogo.push({num:campos.num,nome,detalhamento:det,unidade:campos.unidade,qtd:q,valor_unit:vu,valor_total:tot,categoria:campos.categoria,lote:campos.lote,secao:'',grupo:''});
   }
@@ -1789,7 +1802,7 @@ function importarSimulador(input){
         const numItem=row[1];
         const nome=String(row[2]||'').trim();
         if(!Number.isFinite(parseFloat(numItem))||!nome||nome.length<3)return;
-        const cat=inferirCategoria(nome);
+        const cat=inferirCategoria(nome)==='A_CLASSIFICAR'?'GASTOS_ADM':inferirCategoria(nome);
         const p6=parseFloat(String(row[6]||'').replace(',','.'));
         const p7=parseFloat(String(row[7]||'').replace(',','.'));
         const p8=parseFloat(String(row[8]||'').replace(',','.'));
@@ -2346,7 +2359,7 @@ function addLicItem(){
   _licItemCount++;const idx=_licItemCount;
   const tr=document.createElement('tr');tr.id=`lic-item-${idx}`;
   tr.innerHTML=`
-    <td><select id="li-cat-${idx}" style="font-size:11px;padding:4px"><option value="ALIMENTACAO">Alimentação</option><option value="AUDIOVISUAL">Audiovisual</option><option value="MOBILIARIO">Mobiliário</option><option value="RH">RH</option><option value="TRANSPORTE">Transporte</option><option value="FRETE">Frete</option><option value="GASTOS_ADM">Gastos Adm.</option></select></td>
+    <td><select id="li-cat-${idx}" style="font-size:11px;padding:4px"><option value="ALIMENTACAO">Alimentação</option><option value="AUDIOVISUAL">Audiovisual</option><option value="MOBILIARIO">Mobiliário</option><option value="RH">RH</option><option value="TRANSPORTE">Transporte</option><option value="FRETE">Frete</option><option value="A_CLASSIFICAR">A classificar</option></select></td>
     <td><input type="number" id="li-vata-${idx}" placeholder="0.00" step="0.01" style="font-size:11px;padding:4px" oninput="calcLicPct(${idx})"></td>
     <td><input type="number" id="li-vitem-${idx}" placeholder="0.00" step="0.01" style="font-size:11px;padding:4px" oninput="calcLicPct(${idx})"></td>
     <td id="li-pct-${idx}" style="font-size:11px;color:var(--muted)">—</td>
@@ -2372,7 +2385,6 @@ async function salvarLic(){
     itens.push({categoria:document.getElementById(`li-cat-${idx}`)?.value,fornecedor:'—',valor_ata:parseFloat(document.getElementById(`li-vata-${idx}`)?.value)||0,valor_item:parseFloat(document.getElementById(`li-vitem-${idx}`)?.value)||0});
   });
   itens.push({categoria:'FRETE',fornecedor:'—',valor_ata:0,valor_item:0});
-  itens.push({categoria:'GASTOS_ADM',fornecedor:'—',valor_ata:0,valor_item:0});
   const savedL=await dbInsert('licitacoes',{ata,orgao,objeto:document.getElementById('lic-objeto').value.trim(),contrato:document.getElementById('lic-contrato')?.value.trim()||'',inicio:document.getElementById('lic-inicio').value,fim:document.getElementById('lic-fim').value,status:'ATIVO',itens},'criar licitação');
   if(!savedL)return;
   state.licitacoes.push(toLic(savedL));
@@ -2417,7 +2429,7 @@ function inferirCategoria(nome,det){
   if(/mobi|cadeira|mesa|sofa|stand|tenda|divisoria|carpete|decoracao|flores|arranjo|toalha|linho/i.test(n))return'MOBILIARIO';
   if(/transporte|transfer|onibus|van|carro|veiculo|taxi|uber|aeroporto/i.test(n))return'TRANSPORTE';
   if(/frete|entrega|envio|logistics|carga/i.test(n))return'FRETE';
-  return'GASTOS_ADM';
+  return'A_CLASSIFICAR';
 }
 
 // Upload Excel direto no modal Nova Licitação
@@ -2446,7 +2458,7 @@ function handleExcelUploadModal(input){
       Object.entries(cats).forEach(([cat,dados])=>{
         _licItemCount++;const idx=_licItemCount;
         const tr=document.createElement('tr');tr.id=`lic-item-${idx}`;
-        const catOptions=['ALIMENTACAO','AUDIOVISUAL','MOBILIARIO','RH','TRANSPORTE','FRETE','GASTOS_ADM']
+        const catOptions=['ALIMENTACAO','AUDIOVISUAL','MOBILIARIO','RH','TRANSPORTE','FRETE','A_CLASSIFICAR']
           .map(c=>`<option value="${c}"${c===cat?' selected':''}>${c}</option>`).join('');
         tr.innerHTML=`
           <td><select id="li-cat-${idx}" style="font-size:11px;padding:4px">${catOptions}</select></td>
@@ -2633,7 +2645,6 @@ async function importarDoPlanilha(wb,nomeArquivo){
       lote:it.lote
     }));
     licItens.push({categoria:'FRETE',fornecedor:'—',valor_ata:0,valor_item:0});
-    licItens.push({categoria:'GASTOS_ADM',fornecedor:'—',valor_ata:0,valor_item:0});
     const novaLic={
       ata:nomeBase,
       orgao:'Ministério / Órgão Contratante',
@@ -2655,7 +2666,6 @@ async function importarDoPlanilha(wb,nomeArquivo){
       if(intocada){
         const novos=itens.map(it=>({categoria:it.categoria,fornecedor:'A definir',valor_ata:it.valor_total||it.valor_unit,valor_item:0,num:it.num,nome:it.nome,unidade:it.unidade,qtd:it.qtd||1,valor_unit:it.valor_unit,lote:it.lote}));
         novos.push({categoria:'FRETE',fornecedor:'—',valor_ata:0,valor_item:0});
-        novos.push({categoria:'GASTOS_ADM',fornecedor:'—',valor_ata:0,valor_item:0});
         patch.itens=novos;jaExiste.itens=novos;
       }
       jaExiste.catalogo=itens;
