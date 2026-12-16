@@ -1371,7 +1371,7 @@ function renderKanban(){
     col.innerHTML=`
       <div class="kanban-header">
         <span class="kanban-title">${STATUS_LABELS[status]}</span>
-        <span class="kanban-badge">${cards.length}</span>
+        <span style="display:flex;align-items:center;gap:6px">${status==='EM_COTACAO'?'<button class="btn btn-ghost btn-sm" style="font-size:10px;padding:2px 8px" onclick="openNovoForn()">＋ Fornecedor</button>':''}<span class="kanban-badge">${cards.length}</span></span>
       </div>
       <div class="kanban-cards">
         ${cards.length===0?'<div class="kanban-empty">Vazio</div>':cards.map(o=>`
@@ -2060,6 +2060,7 @@ function openDetail(id){
     foot.innerHTML+=`<button class="btn btn-primary" onclick="avancarStatus(${os.id})">Iniciar Cotação →</button>`;
   }else if(os.status==='EM_COTACAO'){
     // Sem Proposta Inicial aqui
+    foot.innerHTML+=`<button class="btn btn-ghost" style="border:1px solid var(--accent);color:var(--accent)" onclick="openNovoForn()">🏢 Adicionar Fornecedor</button>`;
     foot.innerHTML+=`<button class="btn btn-primary" onclick="avancarStatus(${os.id})">Aprovar →</button>`;
   }else if(os.status==='APROVADO'){
     foot.innerHTML+=`<button class="btn btn-warning" onclick="gerarProposta(${os.id},'relatorio')">📋 Gerar Relatório</button>`;
@@ -2095,8 +2096,8 @@ function addCadItem(){
   const os=state.ordens.find(o=>o.id===osId);
   if(!os)return;
   if(!os.cad_itens)os.cad_itens=[];
-  const catOpts=Array.from(new Set(state.catalogo_itens.map(i=>i.categoria))).sort();
-  const catSelect=catOpts.length>0?catOpts.map(c=>`<option>${c}</option>`).join(''):'<option>ALIMENTACAO</option><option>LOCACAO</option><option>SERVICOS</option>';
+  const catOpts=Array.from(new Set([...state.catalogo_itens.map(i=>i.categoria),'ALIMENTACAO','AUDIOVISUAL','FRETE','GASTOS_ADM','MOBILIARIO','RH','TRANSPORTE'])).sort();
+  const catSelect=catOpts.map(c=>`<option>${c}</option>`).join('');
   const idx=os.cad_itens.length;
   os.cad_itens.push({categoria:catOpts[0]||'OUTROS',descricao:'',qtd:1,unit:0});
   persistCadDebounced(osId);
