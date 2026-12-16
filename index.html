@@ -2009,19 +2009,19 @@ function openDetail(id){
   // Em Cadastramento: mostrar tabela de itens; demais: OCs vinculadas e lucro
   const isCad=os.status==='EM_CADASTRAMENTO';
   document.getElementById('detail-lucro').style.display=isCad?'none':'block';
-  document.getElementById('cad-itens-section').style.display=isCad?'block':'none';
+  document.getElementById('cad-itens-section').style.display='block';
   document.getElementById('oc-section').style.display=isCad?'none':'block';
-  if(isCad){
-    // Renderizar itens cadastrados na OS
+  {
+    // Itens cadastrados: visíveis e editáveis em TODOS os status
     const cadItens=os.cad_itens||[];
     document.getElementById('cad-itens-body').innerHTML=cadItens.length===0
       ?'<tr><td colspan="6" style="color:var(--muted);font-size:12px;padding:12px">Nenhum item cadastrado ainda. Clique em ＋ Adicionar Item.</td></tr>'
-      :cadItens.map((it,i)=>`<tr>
-          <td><span class="cat-pill cat-${it.categoria}" style="margin-bottom:0;font-size:10px">${it.categoria}</span></td>
-          <td style="font-size:12px">${it.descricao}</td>
-          <td style="font-size:12px;color:var(--muted)">${it.qtd}</td>
-          <td style="font-size:12px">${brMoney(it.unit)}</td>
-          <td style="font-weight:600">${brMoney(it.qtd*it.unit)}</td>
+      :cadItens.map((it,i)=>`<tr id="cad-row-${i}">
+          <td><select class="form-control" style="font-size:11px;padding:2px 4px" onchange="setCadField(${os.id},${i},'categoria',this.value)">${cadCatOptions(it.categoria)}</select></td>
+          <td><input class="form-control" style="font-size:11px;padding:2px 4px" placeholder="Descricao do item" value="${catEsc(it.descricao)}" oninput="setCadField(${os.id},${i},'descricao',this.value)"></td>
+          <td><input class="form-control" type="number" min="1" value="${it.qtd}" style="font-size:11px;padding:2px 4px;width:60px" oninput="setCadField(${os.id},${i},'qtd',parseFloat(this.value)||1)"></td>
+          <td><input class="form-control" type="number" min="0" step="0.01" placeholder="0,00" value="${it.unit||''}" style="font-size:11px;padding:2px 4px;width:90px" oninput="setCadField(${os.id},${i},'unit',parseFloat(this.value)||0)"></td>
+          <td id="cad-total-${i}" style="font-weight:600;font-size:12px">${brMoney(it.qtd*it.unit)}</td>
           <td><button class="btn btn-ghost btn-sm" style="color:var(--danger);padding:2px 6px" onclick="removeCadItem(${os.id},${i})">✕</button></td>
         </tr>`).join('');
     window._currentOsId=os.id;
@@ -2090,6 +2090,10 @@ function anexarPropostaAceita(id){
   inp.click();
 }
 
+function cadCatOptions(sel){
+  const cats=Array.from(new Set([...state.catalogo_itens.map(i=>i.categoria),'ALIMENTACAO','AUDIOVISUAL','FRETE','GASTOS_ADM','MOBILIARIO','RH','TRANSPORTE',sel].filter(Boolean))).sort();
+  return cats.map(c=>`<option ${c===sel?'selected':''}>${c}</option>`).join('');
+}
 function addCadItem(){
   const osId=window._currentOsId;
   if(!osId)return;
@@ -2097,7 +2101,7 @@ function addCadItem(){
   if(!os)return;
   if(!os.cad_itens)os.cad_itens=[];
   const catOpts=Array.from(new Set([...state.catalogo_itens.map(i=>i.categoria),'ALIMENTACAO','AUDIOVISUAL','FRETE','GASTOS_ADM','MOBILIARIO','RH','TRANSPORTE'])).sort();
-  const catSelect=catOpts.map(c=>`<option>${c}</option>`).join('');
+  const catSelect=cadCatOptions(catOpts[0]);
   const idx=os.cad_itens.length;
   os.cad_itens.push({categoria:catOpts[0]||'OUTROS',descricao:'',qtd:1,unit:0});
   persistCadDebounced(osId);
