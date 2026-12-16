@@ -525,22 +525,22 @@ select option{background:var(--surface2)}
       <div class="form-group"><label>Título do Evento *</label><input id="f-titulo" type="text" placeholder="Ex: Seminário de Gestão Pública 2024"></div>
       <div class="form-row">
         <div class="form-group"><label>Data Início *</label><input id="f-data" type="date" onchange="syncDataFim()"></div>
-        <div class="form-group"><label>Data Fim</label><input id="f-data-fim" type="date"></div>
+        <div class="form-group"><label>Data Fim *</label><input id="f-data-fim" type="date"></div>
       </div>
       <div class="form-row">
-        <div class="form-group"><label>Horário Início</label><input id="f-hora-ini" type="time"></div>
-        <div class="form-group"><label>Horário Fim</label><input id="f-hora-fim" type="time"></div>
+        <div class="form-group"><label>Horário Início *</label><input id="f-hora-ini" type="time"></div>
+        <div class="form-group"><label>Horário Fim *</label><input id="f-hora-fim" type="time"></div>
       </div>
       <div class="form-group"><label>Contrato Licitatório *</label><select id="f-contrato"><option value="">Selecione...</option><option value="ATA-2024-001">ATA-2024-001 — Prefeitura Municipal</option><option value="ATA-2024-003">ATA-2024-003 — Governo do Estado</option></select></div>
       <div class="form-row">
-        <div class="form-group"><label>Local do Evento</label><input id="f-local" type="text" placeholder="Ex: Centro de Convenções"></div>
-        <div class="form-group"><label>Cliente / Órgão Solicitante</label><input id="f-cliente" type="text" placeholder="Ex: Secretaria de Educação"></div>
+        <div class="form-group"><label>Local do Evento *</label><input id="f-local" type="text" placeholder="Ex: Centro de Convenções"></div>
+        <div class="form-group"><label>Nome Cliente *</label><input id="f-cliente" type="text" placeholder="Ex: Secretaria de Educação"></div>
       </div>
       <div class="form-row">
-        <div class="form-group"><label>Produtor Responsável</label><select id="f-produtor"><option value="Carlos Mendes">Carlos Mendes</option><option value="Fernanda Rocha">Fernanda Rocha</option><option value="Ricardo Souza">Ricardo Souza</option></select></div>
-        <div class="form-group"><label>Comprador Responsável</label><select id="f-comprador"><option value="Maria Santos">Maria Santos</option><option value="João Lima">João Lima</option><option value="Patricia Costa">Patricia Costa</option></select></div>
+        <div class="form-group"><label>Produtor Responsável *</label><select id="f-produtor"><option value="Carlos Mendes">Carlos Mendes</option><option value="Fernanda Rocha">Fernanda Rocha</option><option value="Ricardo Souza">Ricardo Souza</option></select></div>
+        <div class="form-group"><label>Comprador Responsável *</label><select id="f-comprador"><option value="Maria Santos">Maria Santos</option><option value="João Lima">João Lima</option><option value="Patricia Costa">Patricia Costa</option></select></div>
       </div>
-      <div class="form-group"><label>Valor da Proposta ao Cliente (R$)</label><input id="f-proposta" type="number" placeholder="0.00" step="0.01"></div>
+      <div class="form-group"><label>Valor da Proposta ao Cliente (R$) *</label><input id="f-proposta" type="number" placeholder="0.00" step="0.01"></div>
       <div class="form-group"><label>Descrição / Observações</label><textarea id="f-desc" placeholder="Detalhes adicionais..."></textarea></div>
     </div>
     <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-os')">Cancelar</button><button class="btn btn-primary" onclick="salvarOS()">Criar OS</button></div>
@@ -750,10 +750,7 @@ select option{background:var(--surface2)}
     <div class="modal-body">
       <div class="form-group"><label>Item da OS</label><select id="vinc-item" onchange="vincPreencher(parseInt(this.value))"></select></div>
       <div class="form-group"><label>Fornecedor (da tela Fornecedores) *</label><select id="vinc-forn" onchange="vincTrocouForn()"></select></div>
-      <div class="form-row">
-        <div class="form-group"><label>Valor do fornecedor — unitário (R$) *</label><input id="vinc-vforn" type="number" step="any" min="0"></div>
-        <div class="form-group"><label>Valor da ATA — unitário (R$)</label><input id="vinc-vata" type="number" step="any" min="0"></div>
-      </div>
+      <div class="form-group"><label>Valor do fornecedor — unitário (R$) *</label><input id="vinc-vforn" type="number" step="any" min="0"></div>
       <div id="vinc-hint" style="font-size:11px;color:var(--muted)"></div>
     </div>
     <div class="modal-footer"><button class="btn btn-ghost" id="vinc-remover" style="color:var(--danger);margin-right:auto" onclick="removerVinculo()">Remover vínculo</button><button class="btn btn-ghost" onclick="closeModal('modal-vinc')">Cancelar</button><button class="btn btn-primary" onclick="salvarVinculo()">Salvar vínculo</button></div>
@@ -1952,15 +1949,28 @@ async function salvarOS(){
   if(!(can('criarOS')))return deny();
   const titulo=document.getElementById('f-titulo').value.trim();
   const data=document.getElementById('f-data').value;
-  if(!titulo||!data){showToast('⚠️ Preencha título e data de início!','var(--warning)');return;}
-  const dataFim=document.getElementById('f-data-fim').value||data;
+  const dataFim=document.getElementById('f-data-fim').value;
   const horaIni=document.getElementById('f-hora-ini').value;
   const horaFim=document.getElementById('f-hora-fim').value;
+  const _v=id=>document.getElementById(id).value.trim();
+  const faltando=[];
+  if(!titulo)faltando.push('Título');
+  if(!data)faltando.push('Data Início');
+  if(!dataFim)faltando.push('Data Fim');
+  if(!horaIni)faltando.push('Horário Início');
+  if(!horaFim)faltando.push('Horário Fim');
+  if(!_v('f-contrato'))faltando.push('Contrato Licitatório');
+  if(!_v('f-local'))faltando.push('Local');
+  if(!_v('f-cliente'))faltando.push('Nome Cliente');
+  if(!_v('f-produtor'))faltando.push('Produtor');
+  if(!_v('f-comprador'))faltando.push('Comprador');
+  if(!(parseFloat(_v('f-proposta'))>0))faltando.push('Valor da Proposta');
+  if(faltando.length){showToast('⚠️ Preencha: '+faltando.join(', '),'var(--warning)');return;}
   if(dataFim<data){showToast('⚠️ A data fim não pode ser antes da data início!','var(--warning)');return;}
-  if(dataFim===data&&horaIni&&horaFim&&horaFim<=horaIni){showToast('⚠️ O horário fim deve ser depois do horário início!','var(--warning)');return;}
+  if(dataFim===data&&horaFim<=horaIni){showToast('⚠️ O horário fim deve ser depois do horário início!','var(--warning)');return;}
   const logs=[{acao:'OS criada',user:usuarioNome(),dt:nowDt()}];
-  const row={numero:'TMP-'+Date.now(),titulo,data,data_fim:dataFim,hora_inicio:horaIni||null,hora_fim:horaFim||null,
-    cliente:document.getElementById('f-cliente').value.trim()||'Cliente',
+  const row={numero:'TMP-'+Date.now(),titulo,data,data_fim:dataFim,hora_inicio:horaIni,hora_fim:horaFim,
+    cliente:document.getElementById('f-cliente').value.trim(),
     local:document.getElementById('f-local').value.trim(),
     contrato:document.getElementById('f-contrato').value||'',
     produtor:document.getElementById('f-produtor').value,
@@ -2194,7 +2204,7 @@ function ajustarCadSection(os){
         <td style="font-size:12px;color:var(--muted)">${q}</td>
         <td style="font-size:12px;white-space:nowrap">${brMoney(it.unit)}</td>
         <td style="font-weight:600;white-space:nowrap">${brMoney(tot)}</td>
-        <td style="font-size:12px;white-space:nowrap">${ataT!=null?brMoney(ataT)+sub(brMoney(ataU)+' un.'):'—'}</td>
+        <td style="font-size:12px;white-space:nowrap">${ataT!=null?brMoney(ataT):'—'}</td>
         <td style="font-size:12px">${vinc?catEsc(it.fornecedor):'<span style="color:var(--muted)">—</span>'}<div><button class="btn btn-ghost btn-sm" style="font-size:10px;padding:1px 6px" onclick="abrirVinculo(${os.id},${i})">${vinc?'✏️ Alterar':'🔗 Vincular'}</button></div></td>
         <td style="font-size:12px;white-space:nowrap">${custoT!=null?brMoney(custoT)+sub(brMoney(it.valor_forn)+' un.'):'—'}</td>
         <td>${pctPill(pct)}</td>
@@ -2219,8 +2229,6 @@ function vincPreencher(idx){
   const forns=[...state.fornecedores].sort((a,b)=>(b.categoria===it.categoria)-(a.categoria===it.categoria)||a.razao.localeCompare(b.razao));
   document.getElementById('vinc-forn').innerHTML='<option value="">Selecione...</option>'+forns.map(f=>`<option value="${f.id}" ${f.id===it.fornecedor_id?'selected':''}>${catEsc(f.razao)} — ${f.categoria}${f.categoria===it.categoria?' ★':''}</option>`).join('');
   document.getElementById('vinc-vforn').value=it.valor_forn!=null?it.valor_forn:'';
-  const ata=ataUnitDoItem(it);
-  document.getElementById('vinc-vata').value=ata!=null?ata:'';
   document.getElementById('vinc-remover').style.display=it.fornecedor_id?'':'none';
   document.getElementById('vinc-hint').textContent='★ = fornecedor da mesma categoria do item. O valor do fornecedor é preenchido pela lista de itens do fornecedor, quando o nome coincide.';
   if(!it.fornecedor_id)document.getElementById('vinc-vforn').value='';
@@ -2241,9 +2249,7 @@ function salvarVinculo(){
   const vf=parseFloat(document.getElementById('vinc-vforn').value);
   if(!f){showToast('⚠️ Selecione o fornecedor!','var(--warning)');return;}
   if(isNaN(vf)||vf<0){showToast('⚠️ Informe o valor do fornecedor!','var(--warning)');return;}
-  const va=parseFloat(document.getElementById('vinc-vata').value);
   it.fornecedor_id=f.id;it.fornecedor=f.razao;it.valor_forn=vf;
-  if(!isNaN(va))it.valor_ata=va;else delete it.valor_ata;
   os.logs.push({acao:`Fornecedor ${f.razao} vinculado ao item "${it.descricao}"`,user:usuarioNome(),dt:nowDt()});
   persistCadDebounced(os.id);dbUpdate('ordens_servico',os.id,{logs:os.logs},'log do vínculo');
   closeModal('modal-vinc');openDetail(os.id);
