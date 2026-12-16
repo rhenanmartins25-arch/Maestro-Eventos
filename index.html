@@ -865,7 +865,7 @@ const PERMISSOES={
 const PERM_ONCLICK=[
   ['openNovaOS(','criarOS'],['openNovaOC(','criarOC'],['confirmarOC(','criarOC'],
   ['openNovoForn(','editarForn'],['editarForn(','editarForn'],
-  ['openNovaLic(','editarLic'],['editarLicInfo(','editarLic'],['editarItemLic(','editarLic'],['excluirItemLic(','editarLic'],['excluirLic(','editarLic'],["excel-upload')",'editarLic'],["excel-upload-modal')",'editarLic'],
+  ['openNovaLic(','editarLic'],['editarLicInfo(','editarLic'],['editarItemLic(','editarLic'],['aplicarRegraRH(','editarLic'],['excluirItemLic(','editarLic'],['excluirLic(','editarLic'],["excel-upload')",'editarLic'],["excel-upload-modal')",'editarLic'],
   ['addCadItem(','editarCad'],['removeCadItem(','editarCad'],
   ['openNovoUsuario(','gerenciarUsuarios'],['redefinirSenhaUsuario(','gerenciarUsuarios'],['voltarStatus(','voltarOS'],['excluirOS(','excluirOS'],['gerarNF(','gerarNF'],['anexarPropostaAceita(','anexarProposta'],['gerarProposta(','gerarProposta']
 ];
@@ -1487,6 +1487,7 @@ function renderLicitacoes(){
             <span class="badge badge-aprovado">${l.status}</span>
             <button class="btn btn-ghost btn-sm" style="font-size:10px;padding:3px 8px" onclick="editarLicInfo(${l.id})">✏️ Editar info</button>
             <button class="btn btn-ghost btn-sm" style="font-size:10px;padding:3px 8px" onclick="editarItemLic(${l.id},-1)">＋ Item</button>
+            <button class="btn btn-ghost btn-sm" style="font-size:10px;padding:3px 8px" title="Classifica como RH os itens com: profissional, auxiliar, digitador, coordenação/coordenador, intérprete, função humana" onclick="aplicarRegraRH(${l.id})">🔄 Regra RH</button>
             <button class="btn btn-ghost btn-sm" style="font-size:10px;padding:3px 8px;color:var(--danger)" onclick="excluirLic(${l.id})">🗑 Excluir</button>
           </div>
         </div>
@@ -1554,6 +1555,16 @@ function subItensHTML(l,dados,subId){
       <tbody>${linhas}</tbody></table></div></td></tr>`;
 }
 
+function aplicarRegraRH(licId){
+  if(!can('editarLic'))return deny();
+  const l=state.licitacoes.find(x=>x.id===licId);if(!l)return;
+  const alvo=l.itens.filter(it=>it.nome&&it.categoria!=='RH'&&ehRH(it.nome,(achaCat(l,it)||{}).detalhamento));
+  if(!alvo.length){showToast('✅ Nenhum item novo para classificar como RH');return;}
+  if(!confirm(`${alvo.length} item(ns) contêm as palavras-chave de RH (profissional, auxiliar, digitador, coordenação/coordenador, intérprete, função humana) e serão movidos para RH.\n\nItens que você já reclassificou manualmente também serão movidos. Continuar?`))return;
+  alvo.forEach(it=>{const c=achaCat(l,it);it.categoria='RH';if(c)c.categoria='RH';});
+  persistLic(l);refreshLicTela(l);
+  showToast(`✅ ${alvo.length} item(ns) classificados como RH`);
+}
 function moverItemCategoria(licId,idx,cat){
   if(!can('editarLic'))return deny();
   const l=state.licitacoes.find(x=>x.id===licId);const it=l&&l.itens[idx];if(!it)return;
@@ -2392,7 +2403,12 @@ document.addEventListener('DOMContentLoaded',async()=>{
 // ══════════════════════════
 
 // Mapeia palavras-chave do nome do item para categoria do sistema
-function inferirCategoria(nome){
+// Palavras-chave (no nome OU no detalhamento) que classificam o item como RH
+const RH_REGEX=/\b(profission|auxiliar|digitador|coordenacao|coordenador|interprete|funcao humana|funcoes humanas)/;
+const normTxt=t=>String(t==null?'':t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const ehRH=(nome,det)=>RH_REGEX.test(normTxt(nome)+' '+normTxt(det));
+function inferirCategoria(nome,det){
+  if(ehRH(nome,det))return'RH';
   const n=(nome||'').toLowerCase();
   if(/recep|cred|mestre|ceri|coordena|copeira|brigadista|seguran|garcom|guia|interprete|libras|digita|eletri|fotografo|designer|revisa|tecnico|audiodescrip|socorrista|mobilidade|limpeza|carregador|cenograf|servicos gerais/i.test(n))return'RH';
   if(/som|audio|projetor|tela|led|moving|refletor|microfone|pedestal|ilumina|televiso|totem|telepromp|spot|caixa de som|sonoriza|audiovisual|painel/i.test(n))return'AUDIOVISUAL';
@@ -2504,7 +2520,7 @@ function parseMEC(wb,itens,secoes){
         it={num:null,nome,detalhamento:'',unidade:'ORÇAMENTO DESTINADO',qtd:1,valor_unit:v,valor_total:v};
       }
       if(it){
-        it.categoria=inferirCategoria(nome);it.lote=lote;it.secao=secao;it.grupo=grupo;
+        it.categoria=inferirCategoria(nome,row[ic+2]);it.lote=lote;it.secao=secao;it.grupo=grupo;
         if(primeiro){it.cab=cab;primeiro=false;}
         itens.push(it);
         const k=grupo||secao;secoes[k]=(secoes[k]||0)+1;
@@ -2573,7 +2589,7 @@ async function importarDoPlanilha(wb,nomeArquivo){
 
       if(Number.isFinite(parseFloat(numItem))&&nome&&nome.length>3&&nome.length<200&&!nome.toUpperCase().includes('TIPO DE SERV')){
         const lote=sheetName.trim();
-        const cat=inferirCategoria(nome);
+        const cat=inferirCategoria(nome,detalhamento);
         itens.push({
           num:parseInt(numItem),
           nome,
