@@ -84,7 +84,9 @@ tr:hover td{background:rgba(255,255,255,.02)}
 .kanban-title{font-size:12px;font-weight:600}
 .kanban-badge{background:var(--surface2);color:var(--muted);border-radius:20px;padding:2px 8px;font-size:11px;font-weight:600}
 .kanban-cards{padding:8px;display:flex;flex-direction:column;gap:7px;min-height:60px}
-.kcard{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:11px;cursor:pointer;transition:border-color .15s,transform .15s}
+.kcard-del{position:absolute;top:6px;right:6px;background:transparent;border:1px solid transparent;color:var(--muted);border-radius:6px;font-size:12px;padding:2px 6px;cursor:pointer;opacity:.6}
+.kcard-del:hover{color:var(--danger);border-color:var(--danger);opacity:1}
+.kcard{position:relative;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:11px;cursor:pointer;transition:border-color .15s,transform .15s}
 .kcard:hover{border-color:var(--accent);transform:translateY(-1px)}
 .kcard-os{font-size:10px;color:var(--accent);font-weight:600}
 .kcard-title{font-size:12px;font-weight:500;color:var(--text);margin:3px 0}
@@ -854,7 +856,7 @@ const PERMISSOES={
   },
   acoes:{
     criarOS:[ADM,PROD], editarCad:[ADM,PROD], gerarProposta:[ADM,PROD,FIN], anexarProposta:[ADM,PROD],
-    criarOC:[ADM,COMP], editarForn:[ADM,COMP], editarLic:[ADM], voltarOS:[ADM], gerarNF:[ADM,FIN],
+    criarOC:[ADM,COMP], editarForn:[ADM,COMP], editarLic:[ADM], voltarOS:[ADM], excluirOS:[ADM], gerarNF:[ADM,FIN],
     verLucro:[ADM,FIN], gerenciarUsuarios:[ADM]
   },
   // quem pode avançar a OS a partir de cada status
@@ -865,7 +867,7 @@ const PERM_ONCLICK=[
   ['openNovoForn(','editarForn'],['editarForn(','editarForn'],
   ['openNovaLic(','editarLic'],['editarLicInfo(','editarLic'],['editarItemLic(','editarLic'],['excluirItemLic(','editarLic'],['excluirLic(','editarLic'],["excel-upload')",'editarLic'],["excel-upload-modal')",'editarLic'],
   ['addCadItem(','editarCad'],['removeCadItem(','editarCad'],
-  ['openNovoUsuario(','gerenciarUsuarios'],['redefinirSenhaUsuario(','gerenciarUsuarios'],['voltarStatus(','voltarOS'],['gerarNF(','gerarNF'],['anexarPropostaAceita(','anexarProposta'],['gerarProposta(','gerarProposta']
+  ['openNovoUsuario(','gerenciarUsuarios'],['redefinirSenhaUsuario(','gerenciarUsuarios'],['voltarStatus(','voltarOS'],['excluirOS(','excluirOS'],['gerarNF(','gerarNF'],['anexarPropostaAceita(','anexarProposta'],['gerarProposta(','gerarProposta']
 ];
 let currentUser=null;
 const usuarioNome=()=>currentUser?currentUser.nome:'—';
@@ -1364,6 +1366,7 @@ function renderKanban(){
       <div class="kanban-cards">
         ${cards.length===0?'<div class="kanban-empty">Vazio</div>':cards.map(o=>`
           <div class="kcard" onclick="openDetail(${o.id})">
+            <button class="kcard-del" title="Excluir OS" onclick="event.stopPropagation();excluirOS(${o.id})">🗑</button>
             <div class="kcard-os">${o.numero}</div>
             <div class="kcard-title">${o.titulo}</div>
             <div class="kcard-meta"><span>📅 ${fmtDatas(o)}</span> ${diasBadge(o)}</div>${fmtHoras(o)?`<div class="kcard-meta" style="margin-top:4px"><span>🕐 ${fmtHoras(o)}</span></div>`:''}
@@ -2021,7 +2024,7 @@ function openDetail(id){
     }).join('');
 
   const foot=document.getElementById('detail-actions');
-  foot.innerHTML=`<button class="btn btn-ghost" onclick="closeModal('modal-os-detail')">Fechar</button>`;
+  foot.innerHTML=`<button class="btn btn-ghost" style="color:var(--danger);margin-right:auto" onclick="excluirOS(${os.id})">🗑 Excluir OS</button><button class="btn btn-ghost" onclick="closeModal('modal-os-detail')">Fechar</button>`;
   // Botão voltar status (exceto no primeiro status)
   if(PREV_STATUS[os.status]){
     foot.innerHTML+=`<button class="btn btn-ghost" style="color:var(--muted);border:1px solid var(--border)" onclick="voltarStatus(${os.id})" title="Voltar para ${STATUS_LABELS[PREV_STATUS[os.status]]}">← Voltar</button>`;
@@ -2124,6 +2127,22 @@ function avancarStatus(id){
   renderDashboard();renderKanban();renderOrdens();
 }
 
+async function excluirOS(id){
+  if(!can('excluirOS'))return deny();
+  const os=state.ordens.find(o=>o.id===id);if(!os)return;
+  const ocs=state.ordens_compra.filter(o=>o.os_id===id);
+  let msg=`Excluir a OS ${os.numero} — ${os.titulo}?`;
+  if(ocs.length)msg+=`\n\nAs ${ocs.length} ordem(ns) de compra desta OS também serão excluídas.`;
+  if(os.status==='FINALIZADO')msg+='\n\n⚠️ Esta OS já teve NF emitida.';
+  msg+='\n\nEsta ação não pode ser desfeita.';
+  if(!confirm(msg))return;
+  if(!(await dbDelete('ordens_servico',id,'excluir OS')))return;
+  state.ordens=state.ordens.filter(o=>o.id!==id);
+  state.ordens_compra=state.ordens_compra.filter(o=>o.os_id!==id);
+  closeModal('modal-os-detail');
+  [renderDashboard,renderKanban,renderOrdens,renderCompras,renderAnalise,renderFinanceiro].forEach(f=>{try{f();}catch(e){}});
+  showToast('🗑 OS '+os.numero+' excluída');
+}
 function voltarStatus(id){
   if(!(can('voltarOS')))return deny();
   const os=state.ordens.find(o=>o.id===id);if(!os||!PREV_STATUS[os.status])return;
