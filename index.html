@@ -581,7 +581,7 @@ select option{background:var(--surface2)}
       </div>
       <div class="detail-card" id="oc-section">
         <h3>Ordens de Compra Vinculadas</h3>
-        <table style="width:100%"><thead><tr><th>Categoria</th><th>Fornecedor</th><th>Qtd</th><th>Unit.</th><th>Total</th><th>Ata</th><th>% Lucro</th><th>Status</th></tr></thead><tbody id="detail-oc"></tbody></table>
+        <table style="width:100%"><thead><tr><th>Categoria</th><th>Item</th><th>Fornecedor</th><th>Qtd</th><th>Unit.</th><th>Total</th><th>Ata</th><th>% Lucro</th><th>Status</th></tr></thead><tbody id="detail-oc"></tbody></table>
       </div>
     </div>
     <div class="modal-footer" id="detail-actions"></div>
@@ -2124,11 +2124,12 @@ function openDetail(id){
 
   const ocs=state.ordens_compra.filter(oc=>oc.os_id===id);
   document.getElementById('detail-oc').innerHTML=ocs.length===0
-    ?'<tr><td colspan="8" style="color:var(--muted);font-size:12px;padding:12px">Nenhuma OC vinculada</td></tr>'
+    ?'<tr><td colspan="9" style="color:var(--muted);font-size:12px;padding:12px">Nenhuma OC vinculada</td></tr>'
     :ocs.map(oc=>{
       const pct=calcLucroOC(oc);
       return`<tr>
         <td><span class="cat-pill cat-${oc.categoria}" style="margin-bottom:0;font-size:10px">${oc.categoria}</span></td>
+        <td style="font-size:11px">${catEsc(oc.descricao)}</td>
         <td style="font-size:11px">${oc.fornecedor}</td>
         <td style="font-size:11px;color:var(--muted)">${oc.qtd||1}</td>
         <td style="font-size:11px;color:var(--muted)">${brMoney(oc.valor_unit||oc.valor)}</td>
@@ -2311,9 +2312,10 @@ function ataUnitDoItem(it){
 }
 function ajustarCadSection(os){
   const cot=os.status==='EM_COTACAO';
+  const bloq=['APROVADO','EM_PRODUCAO','FINALIZADO'].includes(os.status);
   document.getElementById('detail-modal-box').style.maxWidth='1180px';
   const head=document.getElementById('cad-itens-head'),add=document.getElementById('cad-add-btn'),note=document.getElementById('cad-itens-note');
-  if(!cot){
+  if(!cot&&!bloq){
     head.innerHTML='<tr><th>Categoria</th><th>Item / Descrição</th><th>Qtd</th><th>Diária</th><th>Unitário (R$)</th><th>Total</th><th></th></tr>';
     add.style.display='';
     note.textContent='* Estes itens serão usados na Proposta Inicial. Após gerar a proposta, as OCs podem ser criadas normalmente.';
@@ -2321,7 +2323,7 @@ function ajustarCadSection(os){
   }
   add.style.display='none';
   head.innerHTML='<tr><th>Categoria</th><th>Item</th><th>Qtd</th><th>Diária</th><th>Unit.</th><th>Total</th><th>ATA</th><th>Fornecedor</th><th>Valor Fornecedor</th><th>% de Lucro</th><th>Status</th></tr>';
-  note.textContent='* Itens somente para consulta. % de lucro = (ATA − valor do fornecedor) ÷ ATA; quando o item não tem ATA, usa o Total.';
+  note.textContent=bloq?'🔒 Cadastramento bloqueado após a aprovação. As Ordens de Compra geradas estão em "Ordens de Compra Vinculadas". % de lucro = (ATA − valor do fornecedor) ÷ ATA.':'* Itens somente para consulta. % de lucro = (ATA − valor do fornecedor) ÷ ATA; quando o item não tem ATA, usa o Total.';
   const its=os.cad_itens||[];
   const sub=t=>`<div style="font-size:10px;color:var(--muted)">${t}</div>`;
   document.getElementById('cad-itens-body').innerHTML=its.length===0
@@ -2341,16 +2343,17 @@ function ajustarCadSection(os){
         <td style="font-size:12px;white-space:nowrap">${brMoney(it.unit)}</td>
         <td style="font-weight:600;white-space:nowrap">${brMoney(tot)}</td>
         <td style="font-size:12px;white-space:nowrap">${ataT!=null?brMoney(ataT):'—'}</td>
-        <td style="font-size:12px">${vinc?catEsc(it.fornecedor):'<span style="color:var(--muted)">—</span>'}<div><button class="btn btn-ghost btn-sm" style="font-size:10px;padding:1px 6px" onclick="abrirVinculo(${os.id},${i})">${vinc?'✏️ Alterar':'🔗 Vincular'}</button></div></td>
+        <td style="font-size:12px">${vinc?catEsc(it.fornecedor):'<span style="color:var(--muted)">—</span>'}${bloq?'':`<div><button class="btn btn-ghost btn-sm" style="font-size:10px;padding:1px 6px" onclick="abrirVinculo(${os.id},${i})">${vinc?'✏️ Alterar':'🔗 Vincular'}</button></div>`}</td>
         <td style="font-size:12px;white-space:nowrap">${custoT!=null?brMoney(custoT)+sub(brMoney(it.valor_forn)+' un.'):'—'}</td>
         <td>${pctPill(pct)}</td>
-        <td><span style="font-size:11px;font-weight:600;color:${vinc?'var(--success)':'var(--warning)'}">${vinc?'Cotado':'Sem fornecedor'}</span></td>
+        <td><span style="font-size:11px;font-weight:600;color:${vinc?'var(--success)':'var(--warning)'}">${vinc?(bloq&&it.oc_id?'OC gerada':'Cotado'):'Sem fornecedor'}</span></td>
       </tr>`;}).join('');
 }
 let _vinc=null;
 function abrirVinculo(osId,idx){
   if(!can('vincularForn'))return deny();
   const os=state.ordens.find(o=>o.id===osId);if(!os)return;
+  if(os.status!=='EM_COTACAO'){showToast('🔒 O vínculo de fornecedor só pode ser alterado em Cotação.','var(--warning)');return;}
   const its=os.cad_itens||[];
   if(!its.length){showToast('⚠️ Esta OS não tem itens cadastrados.','var(--warning)');return;}
   if(!state.fornecedores.length){showToast('⚠️ Nenhum fornecedor cadastrado. Cadastre na tela Fornecedores.','var(--warning)');return;}
@@ -2422,15 +2425,45 @@ function removeCadItem(osId,idx){
   openDetail(osId);
 }
 
-function avancarStatus(id){
+async function gerarOCsDaCotacao(os){
+  const its=os.cad_itens||[];
+  for(const it of its){
+    const oc=it.oc_id?state.ordens_compra.find(o=>o.id===it.oc_id):null;
+    const f=it.fornecedor_id?state.fornecedores.find(x=>x.id===it.fornecedor_id):null;
+    if(!f){
+      if(oc){if(!(await dbDelete('ordens_compra',oc.id,'remover OC sem fornecedor')))return false;state.ordens_compra=state.ordens_compra.filter(o=>o!==oc);}
+      delete it.oc_id;continue;
+    }
+    const m=cadMult(it),vu=Number(it.valor_forn)||0,ataU=ataUnitDoItem(it);
+    const row={fornecedor:f.razao,categoria:f.categoria||'',descricao:it.descricao||'',qtd:m,valor_unit:vu,valor:vu*m,valor_ata:(ataU!=null?ataU:(Number(it.unit)||0))*m};
+    if(oc){
+      Object.assign(oc,row);
+      if(oc.id>0&&!(await dbUpdate('ordens_compra',oc.id,row,'atualizar OC da cotação')))return false;
+    }else{
+      const saved=await dbInsert('ordens_compra',{os_id:os.id,...row,status:'PENDENTE'},'criar OC da cotação');
+      if(!saved)return false;
+      state.ordens_compra.push(toOC(saved));it.oc_id=saved.id;
+    }
+  }
+  await dbUpdate('ordens_servico',os.id,{cad_itens:its},'vincular OCs aos itens');
+  return true;
+}
+async function avancarStatus(id){
   const os=state.ordens.find(o=>o.id===id);if(!os||!NEXT_STATUS[os.status])return;
   if(!canAvancar(os))return deny();
   const novoStatus=NEXT_STATUS[os.status];
+  if(os.status==='EM_COTACAO'){
+    const its=os.cad_itens||[];
+    const sem=its.filter(i=>!i.fornecedor_id).length;
+    if(sem&&!confirm(`${sem} de ${its.length} itens ainda estão sem fornecedor vinculado e não gerarão Ordem de Compra.\nAprovar mesmo assim?`))return;
+    if(!(await gerarOCsDaCotacao(os)))return;
+    renderCompras();
+  }
   os.logs.push({acao:`Status → ${STATUS_LABELS[novoStatus]}`,user:usuarioNome(),dt:nowDt()});
   os.status=novoStatus;
   persistOSLogsStatus(os);
   closeModal('modal-os-detail');
-  showToast(`✅ Status → ${STATUS_LABELS[novoStatus]}`);
+  showToast(`✅ Status → ${STATUS_LABELS[novoStatus]}`+(novoStatus==='APROVADO'?' — OCs geradas a partir da cotação':''));
   renderDashboard();renderKanban();renderOrdens();
 }
 
