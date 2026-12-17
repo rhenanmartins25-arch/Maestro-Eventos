@@ -2100,10 +2100,10 @@ function openDetail(id){
     document.getElementById('cad-itens-body').innerHTML=cadItens.length===0
       ?'<tr><td colspan="6" style="color:var(--muted);font-size:12px;padding:12px">Nenhum item cadastrado ainda. Clique em ＋ Adicionar Item.</td></tr>'
       :cadItens.map((it,i)=>`<tr id="cad-row-${i}">
-          <td><select class="form-control" style="font-size:11px;padding:2px 4px" onchange="setCadField(${os.id},${i},'categoria',this.value)">${cadCatOptions(it.categoria,os)}</select></td>
-          <td><input class="form-control" style="font-size:11px;padding:2px 4px" placeholder="Descricao do item" value="${catEsc(it.descricao)}" oninput="setCadField(${os.id},${i},'descricao',this.value)"></td>
+          <td><select class="form-control" style="font-size:11px;padding:2px 4px" onchange="cadCatChange(${os.id},${i},this.value)">${cadCatOptions(it.categoria,os)}</select></td>
+          <td><input class="form-control" list="cad-dl-${i}" style="font-size:11px;padding:2px 4px;min-width:240px" placeholder="Digite ou escolha o item da licitação" value="${catEsc(it.descricao)}" oninput="cadDescInput(${os.id},${i},this.value)"><datalist id="cad-dl-${i}">${cadDatalistHTML(os,i,it.categoria)}</datalist></td>
           <td><input class="form-control" type="number" min="1" value="${it.qtd}" style="font-size:11px;padding:2px 4px;width:60px" oninput="setCadField(${os.id},${i},'qtd',parseFloat(this.value)||1)"></td>
-          <td><input class="form-control" type="number" min="0" step="0.01" placeholder="0,00" value="${it.unit||''}" style="font-size:11px;padding:2px 4px;width:90px" oninput="setCadField(${os.id},${i},'unit',parseFloat(this.value)||0)"></td>
+          <td><input class="form-control" type="number" min="0" step="0.01" placeholder="0,00" id="cad-unit-${i}" value="${it.unit||''}" style="font-size:11px;padding:2px 4px;width:90px" oninput="setCadField(${os.id},${i},'unit',parseFloat(this.value)||0)"></td>
           <td id="cad-total-${i}" style="font-weight:600;font-size:12px">${brMoney(it.qtd*it.unit)}</td>
           <td><button class="btn btn-ghost btn-sm" style="color:var(--danger);padding:2px 6px" onclick="removeCadItem(${os.id},${i})">✕</button></td>
         </tr>`).join('');
@@ -2191,6 +2191,35 @@ function cadCatOptions(sel,os){
   if(sel&&!todas.includes(sel)){const m=todas.find(c=>normTxt(secLabel(c))===normTxt(sel));if(m)atual=m;else todas.push(sel);}
   return todas.map(c=>`<option value="${attrEsc(c)}" ${c===atual?'selected':''}>${catEsc(secLabel(c))}</option>`).join('');
 }
+function cadItensDaSecao(os,cat){
+  const l=os&&(state.licitacoes||[]).find(x=>x.ata===os.contrato);if(!l||!cat)return [];
+  const multi=new Set(l.itens.map(i=>i.lote||'')).size>1;
+  const alvo=normTxt(secLabel(cat));
+  return l.itens.filter(i=>i.nome&&(chaveSecao(i)===cat||normTxt(secLabel(chaveSecao(i)))===alvo)).map(i=>({
+    rotulo:i.nome+(multi&&i.lote?` (Lote ${loteCurto(i.lote)})`:''),
+    unit:Number(i.valor_unit)||0,unidade:i.unidade||''}));
+}
+function cadDatalistHTML(os,i,cat){
+  return cadItensDaSecao(os,cat).map(x=>`<option value="${attrEsc(x.rotulo)}">${catEsc(brMoney(x.unit))}${x.unidade?' · '+catEsc(x.unidade):''}</option>`).join('');
+}
+function cadCatChange(osId,i,val){
+  setCadField(osId,i,'categoria',val);
+  const os=state.ordens.find(o=>o.id===osId);
+  const dl=document.getElementById('cad-dl-'+i);if(dl)dl.innerHTML=cadDatalistHTML(os,i,val);
+  const n=cadItensDaSecao(os,val).length;
+  if(n)showToast(`📋 ${n} itens da licitação disponíveis em "${secCurta(val)}"`);
+}
+function cadDescInput(osId,i,val){
+  setCadField(osId,i,'descricao',val);
+  const os=state.ordens.find(o=>o.id===osId);const it=os&&os.cad_itens[i];if(!it)return;
+  const m=cadItensDaSecao(os,it.categoria).find(x=>x.rotulo===val);
+  if(!m)return;
+  // item da licitação escolhido: traz o valor unitário da ATA
+  setCadField(osId,i,'unit',m.unit);setCadField(osId,i,'valor_ata',m.unit);
+  const u=document.getElementById('cad-unit-'+i);if(u)u.value=m.unit;
+  const t=document.getElementById('cad-total-'+i);if(t)t.textContent=brMoney(it.qtd*it.unit);
+  showToast('✅ Valor unitário da licitação: '+brMoney(m.unit));
+}
 function addCadItem(){
   const osId=window._currentOsId;
   if(!osId)return;
@@ -2206,10 +2235,10 @@ function addCadItem(){
   const tr=document.createElement('tr');
   tr.id='cad-row-'+idx;
   tr.innerHTML=`
-    <td><select class="form-control" style="font-size:11px;padding:2px 4px" onchange="setCadField(${osId},${idx},'categoria',this.value)">${catSelect}</select></td>
-    <td><input class="form-control" style="font-size:11px;padding:2px 4px" placeholder="Descricao do item" oninput="setCadField(${osId},${idx},'descricao',this.value)"></td>
+    <td><select class="form-control" style="font-size:11px;padding:2px 4px" onchange="cadCatChange(${osId},${idx},this.value)">${catSelect}</select></td>
+    <td><input class="form-control" list="cad-dl-${idx}" style="font-size:11px;padding:2px 4px;min-width:240px" placeholder="Digite ou escolha o item da licitação" oninput="cadDescInput(${osId},${idx},this.value)"><datalist id="cad-dl-${idx}">${cadDatalistHTML(os,idx,catOpts[0])}</datalist></td>
     <td><input class="form-control" type="number" min="1" value="1" style="font-size:11px;padding:2px 4px;width:60px" oninput="setCadField(${osId},${idx},'qtd',parseFloat(this.value)||1)"></td>
-    <td><input class="form-control" type="number" min="0" step="0.01" placeholder="0,00" style="font-size:11px;padding:2px 4px;width:90px" oninput="setCadField(${osId},${idx},'unit',parseFloat(this.value)||0)"></td>
+    <td><input class="form-control" type="number" min="0" step="0.01" placeholder="0,00" id="cad-unit-${idx}" style="font-size:11px;padding:2px 4px;width:90px" oninput="setCadField(${osId},${idx},'unit',parseFloat(this.value)||0)"></td>
     <td id="cad-total-${idx}" style="font-weight:600;font-size:12px">R$ 0,00</td>
     <td><button class="btn btn-ghost btn-sm" style="color:var(--danger);padding:2px 6px" onclick="removeCadItem(${osId},${idx})">x</button></td>`;
   tbody.appendChild(tr);
