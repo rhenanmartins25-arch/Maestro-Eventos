@@ -760,6 +760,7 @@ select option{background:var(--surface2)}
     <div class="modal-header"><span class="modal-title">🔗 Vincular Fornecedor</span><button class="modal-close" onclick="closeModal('modal-vinc')">✕</button></div>
     <div class="modal-body">
       <div class="form-group"><label>Item da OS</label><select id="vinc-item" onchange="vincPreencher(parseInt(this.value))"></select></div>
+      <div class="form-group"><label>Categoria do fornecedor</label><select id="vinc-cat" onchange="vincFiltrar()"></select></div>
       <div class="form-group"><label>Fornecedor (da tela Fornecedores) *</label><select id="vinc-forn" onchange="vincTrocouForn()"></select></div>
       <div class="form-group"><label>Valor do fornecedor — unitário (R$) *</label><input id="vinc-vforn" type="number" step="any" min="0"></div>
       <div id="vinc-hint" style="font-size:11px;color:var(--muted)"></div>
@@ -1227,7 +1228,7 @@ function statusBadge(s){const cls={EM_CADASTRAMENTO:'badge-em_cadastramento',AGU
 // Thresholds: verde >=40%, amarelo 20-40%, vermelho <20%
 function pctPill(pct){if(pct===null)return'<span style="color:var(--muted);font-size:11px">—</span>';const n=parseFloat(pct);const cls=n>=40?'pct-good':n>=20?'pct-warn':'pct-bad';return`<span class="pct-pill ${cls}">${n}%</span>`;}
 
-function brMoney(v){return'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});}
+function brMoney(v){return'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function fmtDate(d){if(!d)return'—';return new Date(d+'T00:00:00').toLocaleDateString('pt-BR');}
 function fmtHora(h){return h?String(h).slice(0,5):'';}
 function fmtDatas(o){const i=fmtDate(o.data);return(o.data_fim&&o.data_fim!==o.data)?i+' → '+fmtDate(o.data_fim):i;}
@@ -2361,12 +2362,26 @@ function abrirVinculo(osId,idx){
 }
 function vincPreencher(idx){
   const os=state.ordens.find(o=>o.id===_vinc.osId);const it=os.cad_itens[idx];if(!it)return;
-  const forns=[...state.fornecedores].sort((a,b)=>(b.categoria===it.categoria)-(a.categoria===it.categoria)||a.razao.localeCompare(b.razao));
-  document.getElementById('vinc-forn').innerHTML='<option value="">Selecione...</option>'+forns.map(f=>`<option value="${f.id}" ${f.id===it.fornecedor_id?'selected':''}>${catEsc(f.razao)} — ${f.categoria}${f.categoria===it.categoria?' ★':''}</option>`).join('');
+  // categorias = as do cadastro de fornecedor
+  const sel=document.getElementById('fn-cat');
+  const catSel=document.getElementById('vinc-cat');
+  catSel.innerHTML='<option value="">Todas as categorias</option>'+(sel?sel.innerHTML:'');
+  const atual=state.fornecedores.find(f=>f.id===it.fornecedor_id);
+  const igual=[...catSel.options].find(o=>o.value&&normTxt(o.value)===normTxt(it.categoria));
+  catSel.value=atual?atual.categoria:(igual?igual.value:'');
   document.getElementById('vinc-vforn').value=it.valor_forn!=null?it.valor_forn:'';
   document.getElementById('vinc-remover').style.display=it.fornecedor_id?'':'none';
-  document.getElementById('vinc-hint').textContent='★ = fornecedor da mesma categoria do item. O valor do fornecedor é preenchido pela lista de itens do fornecedor, quando o nome coincide.';
+  vincFiltrar(it.fornecedor_id);
   if(!it.fornecedor_id)document.getElementById('vinc-vforn').value='';
+}
+function vincFiltrar(manter){
+  const cat=document.getElementById('vinc-cat').value;
+  const fs=document.getElementById('vinc-forn');
+  const atualId=manter!=null?manter:parseInt(fs.value);
+  const lista=state.fornecedores.filter(f=>!cat||f.categoria===cat).sort((a,b)=>a.razao.localeCompare(b.razao));
+  fs.innerHTML=(lista.length?'<option value="">Selecione...</option>':`<option value="">Nenhum fornecedor de ${catEsc(cat)}</option>`)+
+    lista.map(f=>`<option value="${f.id}" ${f.id===atualId?'selected':''}>${catEsc(f.razao)}${cat?'':' — '+f.categoria}</option>`).join('');
+  document.getElementById('vinc-hint').textContent=cat?`${lista.length} fornecedor(es) de ${cat}. O valor do fornecedor é preenchido pela lista de itens do fornecedor, quando o nome coincide.`:'Escolha uma categoria para ver só os fornecedores dela. O valor do fornecedor é preenchido pela lista de itens do fornecedor, quando o nome coincide.';
 }
 function vincTrocouForn(){
   const os=state.ordens.find(o=>o.id===_vinc.osId);const it=os.cad_itens[parseInt(document.getElementById('vinc-item').value)];
