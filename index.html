@@ -1629,7 +1629,15 @@ function salvarRenomearSecao(){
   l.itens.forEach(i=>{if(chaveSecao(i)===_secRen.secao&&bate(i.lote)){i.secao=novo;n++;}});
   (l.catalogo||[]).forEach(c=>{if((c.secao||c.categoria||'SEM SEÇÃO')===_secRen.secao&&bate(c.lote))c.secao=novo;});
   persistLic(l);closeModal('modal-secren');refreshLicTela(l);
-  showToast(`✅ Seção renomeada (${n} itens)`);
+  // OS dessa licitação que usavam o nome antigo passam a usar o novo (só se o nome antigo deixou de existir)
+  let nOS=0;
+  if(!l.itens.some(i=>chaveSecao(i)===_secRen.secao)){
+    state.ordens.filter(o=>o.contrato===l.ata).forEach(o=>{
+      let mud=false;(o.cad_itens||[]).forEach(ci=>{if(ci.categoria===_secRen.secao){ci.categoria=novo;mud=true;}});
+      if(mud){nOS++;if(o.id>0)dbUpdate('ordens_servico',o.id,{cad_itens:o.cad_itens},'atualizar categoria dos itens da OS');}
+    });
+  }
+  showToast(`✅ Seção renomeada (${n} itens${nOS?`, ${nOS} OS atualizada(s)`:''})`);
 }
 function moverItemSecao(licId,idx,sec){
   if(!can('editarLic'))return deny();
@@ -2092,7 +2100,7 @@ function openDetail(id){
     document.getElementById('cad-itens-body').innerHTML=cadItens.length===0
       ?'<tr><td colspan="6" style="color:var(--muted);font-size:12px;padding:12px">Nenhum item cadastrado ainda. Clique em ＋ Adicionar Item.</td></tr>'
       :cadItens.map((it,i)=>`<tr id="cad-row-${i}">
-          <td><select class="form-control" style="font-size:11px;padding:2px 4px" onchange="setCadField(${os.id},${i},'categoria',this.value)">${cadCatOptions(it.categoria)}</select></td>
+          <td><select class="form-control" style="font-size:11px;padding:2px 4px" onchange="setCadField(${os.id},${i},'categoria',this.value)">${cadCatOptions(it.categoria,os)}</select></td>
           <td><input class="form-control" style="font-size:11px;padding:2px 4px" placeholder="Descricao do item" value="${catEsc(it.descricao)}" oninput="setCadField(${os.id},${i},'descricao',this.value)"></td>
           <td><input class="form-control" type="number" min="1" value="${it.qtd}" style="font-size:11px;padding:2px 4px;width:60px" oninput="setCadField(${os.id},${i},'qtd',parseFloat(this.value)||1)"></td>
           <td><input class="form-control" type="number" min="0" step="0.01" placeholder="0,00" value="${it.unit||''}" style="font-size:11px;padding:2px 4px;width:90px" oninput="setCadField(${os.id},${i},'unit',parseFloat(this.value)||0)"></td>
@@ -2166,9 +2174,22 @@ function anexarPropostaAceita(id){
   inp.click();
 }
 
-function cadCatOptions(sel){
-  const cats=Array.from(new Set([...state.catalogo_itens.map(i=>i.categoria),'ALIMENTACAO','AUDIOVISUAL','FRETE','GASTOS_ADM','MOBILIARIO','RH','TRANSPORTE',sel].filter(Boolean))).sort();
-  return cats.map(c=>`<option ${c===sel?'selected':''}>${c}</option>`).join('');
+const CAD_CATS_FIXAS=['GASTOS_ADM','OUTROS'];
+function cadCatLista(os){
+  const l=os&&(state.licitacoes||[]).find(x=>x.ata===os.contrato);
+  const secs=l?[...new Set((l.itens||[]).filter(i=>i.nome||i.valor_ata>0).map(chaveSecao))]:[];
+  if(secs.length)return {secs,fixas:CAD_CATS_FIXAS};
+  const leg=Array.from(new Set([...state.catalogo_itens.map(i=>i.categoria),'ALIMENTACAO','AUDIOVISUAL','FRETE','GASTOS_ADM','MOBILIARIO','RH','TRANSPORTE'].filter(Boolean))).sort();
+  return {secs:leg,fixas:[]};
+}
+function cadCatOptions(sel,os){
+  os=os||state.ordens.find(o=>o.id===window._currentOsId);
+  const {secs,fixas}=cadCatLista(os);
+  let todas=[...secs,...fixas.filter(f=>!secs.includes(f))];
+  // valor antigo (ex.: ALIMENTACAO) casa com seção renomeada ignorando acento/caixa
+  let atual=sel;
+  if(sel&&!todas.includes(sel)){const m=todas.find(c=>normTxt(secLabel(c))===normTxt(sel));if(m)atual=m;else todas.push(sel);}
+  return todas.map(c=>`<option value="${attrEsc(c)}" ${c===atual?'selected':''}>${catEsc(secLabel(c))}</option>`).join('');
 }
 function addCadItem(){
   const osId=window._currentOsId;
@@ -2176,8 +2197,8 @@ function addCadItem(){
   const os=state.ordens.find(o=>o.id===osId);
   if(!os)return;
   if(!os.cad_itens)os.cad_itens=[];
-  const catOpts=Array.from(new Set([...state.catalogo_itens.map(i=>i.categoria),'ALIMENTACAO','AUDIOVISUAL','FRETE','GASTOS_ADM','MOBILIARIO','RH','TRANSPORTE'])).sort();
-  const catSelect=cadCatOptions(catOpts[0]);
+  const _lst=cadCatLista(os);const catOpts=[..._lst.secs,..._lst.fixas];
+  const catSelect=cadCatOptions(catOpts[0],os);
   const idx=os.cad_itens.length;
   os.cad_itens.push({categoria:catOpts[0]||'OUTROS',descricao:'',qtd:1,unit:0});
   persistCadDebounced(osId);
