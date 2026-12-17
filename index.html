@@ -692,6 +692,17 @@ select option{background:var(--surface2)}
   </div>
 </div>
 
+<div class="modal-bg" id="modal-secren">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-header"><span class="modal-title">✏️ Renomear seção</span><button class="modal-close" onclick="closeModal('modal-secren')">✕</button></div>
+    <div class="modal-body">
+      <div class="form-group"><label>Nome atual</label><input id="sr-old" type="text" disabled></div>
+      <div class="form-group"><label>Novo nome *</label><input id="sr-novo" type="text" onkeydown="if(event.key==='Enter')salvarRenomearSecao()"></div>
+      <label id="sr-todos-wrap" style="display:none;font-size:12px;gap:6px;align-items:center"><input type="checkbox" id="sr-todos" checked> Aplicar também nos outros lotes que tenham esta seção</label>
+    </div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-secren')">Cancelar</button><button class="btn btn-primary" onclick="salvarRenomearSecao()">💾 Salvar</button></div>
+  </div>
+</div>
 <div class="modal-bg" id="modal-licedit">
   <div class="modal" style="max-width:640px">
     <div class="modal-header"><span class="modal-title">✏️ Editar Licitação</span><button class="modal-close" onclick="closeModal('modal-licedit')">✕</button></div>
@@ -890,7 +901,7 @@ const PERMISSOES={
 const PERM_ONCLICK=[
   ['openNovaOS(','criarOS'],['openNovaOC(','criarOC'],['confirmarOC(','criarOC'],
   ['openNovoForn(','editarForn'],['editarForn(','editarForn'],
-  ['openNovaLic(','editarLic'],['editarLicInfo(','editarLic'],['editarItemLic(','editarLic'],['aplicarRegraRH(','editarLic'],['excluirItemLic(','editarLic'],['excluirLic(','editarLic'],["excel-upload')",'editarLic'],["excel-upload-modal')",'editarLic'],
+  ['openNovaLic(','editarLic'],['editarLicInfo(','editarLic'],['renomearSecao(','editarLic'],['editarItemLic(','editarLic'],['aplicarRegraRH(','editarLic'],['excluirItemLic(','editarLic'],['excluirLic(','editarLic'],["excel-upload')",'editarLic'],["excel-upload-modal')",'editarLic'],
   ['addCadItem(','editarCad'],['removeCadItem(','editarCad'],
   ['openNovoUsuario(','gerenciarUsuarios'],['redefinirSenhaUsuario(','gerenciarUsuarios'],['voltarStatus(','voltarOS'],['excluirOS(','excluirOS'],['abrirVinculo(','vincularForn'],['gerarNF(','gerarNF'],['anexarPropostaAceita(','anexarProposta'],['gerarProposta(','gerarProposta']
 ];
@@ -1488,6 +1499,7 @@ function renderLicitacoes(){
       const g=gmap[k];g.valor_ata+=it.valor_ata||0;g.valor_item+=it.valor_item||0;
       if(it.nome)g.subitens.push(Object.assign({},it,{_i}));
     });
+    (window._secList=window._secList||{})[l.id]=grupos;
     let totAta=0,totItem=0;
     const catRows=grupos.map((g,gi)=>{
       totAta+=g.valor_ata;totItem+=g.valor_item;
@@ -1495,7 +1507,7 @@ function renderLicitacoes(){
       const subId=`sub-${l.id}-${gi}`;
       const subItens=g.subitens.length>0?subItensHTML(l,g,subId):'';
       return`<tr style="cursor:${g.subitens.length?'pointer':'default'}" onclick="${g.subitens.length?`toggleSubItens('${subId}')`:''}" title="${g.subitens.length?'Clique para ver os itens':''}">
-        <td><span style="font-weight:700;font-size:12px">${catEsc(secLabel(g.secao))}</span>${multiLote?` <span style="font-size:10px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px;color:var(--muted)">Lote ${catEsc(loteCurto(g.lote))}</span>`:''}${g.subitens.length?` <span style="font-size:10px;color:var(--muted)">(${g.subitens.length} itens) ▼</span>`:''}</td>
+        <td><span style="font-weight:700;font-size:12px">${catEsc(secLabel(g.secao))}</span>${multiLote?` <span style="font-size:10px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px;color:var(--muted)">Lote ${catEsc(loteCurto(g.lote))}</span>`:''}${g.subitens.length?` <span style="font-size:10px;color:var(--muted)">(${g.subitens.length} itens) ▼</span>`:''} <button class="btn btn-ghost btn-sm" style="padding:1px 6px;margin-left:4px" title="Renomear seção" onclick="event.stopPropagation();renomearSecao(${l.id},${gi})">✏️</button></td>
         <td style="font-weight:600">${brMoney(g.valor_ata)}</td>
         <td>${brMoney(g.valor_item)}</td>
         <td>${pctPill(pct)}</td>
@@ -1593,6 +1605,32 @@ function subItensHTML(l,dados,subId){
       <tbody>${linhas}</tbody></table></div></td></tr>`;
 }
 
+let _secRen=null;
+function renomearSecao(licId,gi){
+  if(!can('editarLic'))return deny();
+  const l=state.licitacoes.find(x=>x.id===licId);const g=((window._secList||{})[licId]||[])[gi];if(!l||!g)return;
+  _secRen={licId,lote:g.lote,secao:g.secao};
+  document.getElementById('sr-old').value=secLabel(g.secao);
+  document.getElementById('sr-novo').value=secLabel(g.secao);
+  const outros=l.itens.some(i=>(i.lote||'')!==g.lote&&chaveSecao(i)===g.secao);
+  document.getElementById('sr-todos-wrap').style.display=outros?'flex':'none';
+  document.getElementById('sr-todos').checked=true;
+  openModal('modal-secren');
+  setTimeout(()=>{const e=document.getElementById('sr-novo');e.focus();e.select();},50);
+}
+function salvarRenomearSecao(){
+  if(!can('editarLic'))return deny();
+  const l=state.licitacoes.find(x=>x.id===(_secRen||{}).licId);if(!l)return;
+  const novo=document.getElementById('sr-novo').value.trim();
+  if(!novo){showToast('⚠️ Informe o novo nome da seção!','var(--warning)');return;}
+  const todos=document.getElementById('sr-todos').checked&&document.getElementById('sr-todos-wrap').style.display!=='none';
+  const bate=(lote)=>todos||(lote||'')===_secRen.lote;
+  let n=0;
+  l.itens.forEach(i=>{if(chaveSecao(i)===_secRen.secao&&bate(i.lote)){i.secao=novo;n++;}});
+  (l.catalogo||[]).forEach(c=>{if((c.secao||c.categoria||'SEM SEÇÃO')===_secRen.secao&&bate(c.lote))c.secao=novo;});
+  persistLic(l);closeModal('modal-secren');refreshLicTela(l);
+  showToast(`✅ Seção renomeada (${n} itens)`);
+}
 function moverItemSecao(licId,idx,sec){
   if(!can('editarLic'))return deny();
   const l=state.licitacoes.find(x=>x.id===licId);const it=l&&l.itens[idx];if(!it)return;
