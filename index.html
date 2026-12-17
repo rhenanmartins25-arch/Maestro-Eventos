@@ -2482,9 +2482,11 @@ async function salvarForn(){
 
 // ── Licitações ──
 function openNovaLic(){
+  _modalImport=null;
+  const st=document.getElementById('lic-import-status');if(st)st.style.display='none';
   _licItemCount=0;
   document.getElementById('lic-itens-body').innerHTML='';
-  ['lic-ata','lic-orgao','lic-objeto','lic-inicio','lic-fim'].forEach(x=>document.getElementById(x).value='');
+  ['lic-ata','lic-orgao','lic-objeto','lic-contrato','lic-inicio','lic-fim'].forEach(x=>{const e=document.getElementById(x);if(e)e.value='';});
   openModal('modal-lic');
 }
 
@@ -2512,6 +2514,22 @@ async function salvarLic(){
   const ata=document.getElementById('lic-ata').value.trim();
   const orgao=document.getElementById('lic-orgao').value.trim();
   if(!ata||!orgao){showToast('⚠️ Preencha Nº Ata e Órgão!','var(--warning)');return;}
+  if(state.licitacoes.some(l=>l.ata===ata)){showToast('⚠️ Já existe uma licitação com este nome!','var(--warning)');return;}
+  if(_modalImport){
+    const m=_modalImport;
+    if(!(await substituirImportacoesAnteriores(ata)))return;
+    const row={ata,orgao,objeto:document.getElementById('lic-objeto').value.trim(),contrato:document.getElementById('lic-contrato')?.value.trim()||'',
+      inicio:document.getElementById('lic-inicio').value,fim:document.getElementById('lic-fim').value,status:'ATIVO',
+      itens:montarLicItens(m.itens),fonte:m.nomeArquivo,catalogo:m.itens};
+    const sv=await dbInsert('licitacoes',row,'criar licitação');
+    if(!sv)return;
+    const nl=toLic(sv);state.licitacoes.push(nl);
+    state.catalogo_itens=nl.catalogo.length?nl.catalogo:m.itens;
+    renderCatalogo(m.nomeArquivo,m.secoes);
+    _modalImport=null;
+    closeModal('modal-lic');showToast('✅ Licitação criada com '+m.itens.length+' itens!');renderLicitacoes();
+    return;
+  }
   const itens=[];
   document.querySelectorAll('[id^="lic-item-"]').forEach(row=>{
     const idx=row.id.split('-')[2];
@@ -2571,42 +2589,22 @@ const msgDescartados=()=>_descartados?` ${_descartados} item(ns) sem categoria f
 function handleExcelUploadModal(input){
   const file=input.files[0];if(!file)return;
   const reader=new FileReader();
-  reader.onload=function(e){
+  reader.onload=async function(e){
     try{
       const wb=XLSX.read(e.target.result,{type:'array'});
-      // Reusar o parser existente para popular catalogo_itens
-      importarDoPlanilha(wb,file.name);
-      // Preencher campos do modal com dados do arquivo
+      const itens=await importarDoPlanilha(wb,file.name,{soModal:true});
+      if(!itens||!itens.length){input.value='';return;}
       const nomeBase=file.name.replace(/\.xlsx?$/i,'');
       document.getElementById('lic-ata').value=nomeBase;
       document.getElementById('lic-objeto').value='Importado de: '+file.name;
-      // Popular tabela de itens por categoria
+      // os itens entram individualmente ao salvar; a tabela manual por categoria não é usada
       document.getElementById('lic-itens-body').innerHTML='';
       _licItemCount=0;
-      // Agrupar itens por categoria e criar uma linha por categoria
       const cats={};
-      state.catalogo_itens.forEach(it=>{
-        if(!cats[it.categoria])cats[it.categoria]={valor_ata:0,count:0};
-        cats[it.categoria].valor_ata+=(it.valor_total||it.valor_unit);
-        cats[it.categoria].count++;
-      });
-      Object.entries(cats).forEach(([cat,dados])=>{
-        _licItemCount++;const idx=_licItemCount;
-        const tr=document.createElement('tr');tr.id=`lic-item-${idx}`;
-        const catOptions=['ALIMENTACAO','AUDIOVISUAL','MOBILIARIO','RH','TRANSPORTE','FRETE']
-          .map(c=>`<option value="${c}"${c===cat?' selected':''}>${c}</option>`).join('');
-        tr.innerHTML=`
-          <td><select id="li-cat-${idx}" style="font-size:11px;padding:4px">${catOptions}</select></td>
-          <td><input type="number" id="li-vata-${idx}" placeholder="0.00" step="0.01" value="${dados.valor_ata.toFixed(2)}" style="font-size:11px;padding:4px" oninput="calcLicPct(${idx})"></td>
-          <td><input type="number" id="li-vitem-${idx}" placeholder="0.00" step="0.01" style="font-size:11px;padding:4px" oninput="calcLicPct(${idx})"></td>
-          <td id="li-pct-${idx}" style="font-size:11px;color:var(--muted)">—</td>
-          <td><button class="btn btn-ghost btn-sm" onclick="document.getElementById('lic-item-${idx}').remove()" style="color:var(--danger);padding:2px 6px">✕</button></td>`;
-        document.getElementById('lic-itens-body').appendChild(tr);
-      });
-      // Mostrar status
+      itens.forEach(it=>{cats[it.categoria]=(cats[it.categoria]||0)+1;});
       const statusEl=document.getElementById('lic-import-status');
       statusEl.style.display='block';
-      statusEl.textContent=`✅ ${state.catalogo_itens.length} itens importados em ${Object.keys(cats).length} categorias. Revise e preencha o Órgão antes de salvar.`;
+      statusEl.textContent=`✅ ${itens.length} itens lidos (${Object.entries(cats).map(([c,n])=>c+' '+n).join(', ')}). Preencha o Órgão e clique em Salvar: a licitação será criada uma única vez, com todos os itens. Custos e lucro você ajusta item a item depois.${msgDescartados()}`;
       input.value='';
     }catch(err){showToast('⚠️ Erro ao ler o arquivo: '+err.message,'var(--danger)');}
   };
@@ -2683,7 +2681,16 @@ function parseMEC(wb,itens,secoes){
   });
 }
 
-async function importarDoPlanilha(wb,nomeArquivo){
+let _modalImport=null;
+function montarLicItens(itens){
+  const out=itens.map(it=>({
+    categoria:it.categoria,fornecedor:'A definir',valor_ata:it.valor_total||it.valor_unit,valor_item:0,
+    num:it.num,nome:it.nome,unidade:it.unidade,qtd:it.qtd||1,valor_unit:it.valor_unit,lote:it.lote
+  }));
+  out.push({categoria:'FRETE',fornecedor:'—',valor_ata:0,valor_item:0});
+  return out;
+}
+async function importarDoPlanilha(wb,nomeArquivo,opts){
   if(!(can('editarLic')))return deny();
   const itens=[];
   const secoes={};
@@ -2759,6 +2766,7 @@ async function importarDoPlanilha(wb,nomeArquivo){
 
   if(itens.length===0){showToast('⚠️ Nenhum item encontrado. Verifique o formato da planilha.','var(--warning)');return;}
 
+  if(opts&&opts.soModal){_modalImport={itens,secoes,nomeArquivo};return itens;}
   const _catAnt=state.catalogo_itens;
   state.catalogo_itens=itens;
 
@@ -2770,19 +2778,7 @@ async function importarDoPlanilha(wb,nomeArquivo){
   if(!jaExiste && itens.length>0){
     // Montar itens da licitação a partir do catálogo
     // valor_ata = valor total do item na ata (valor_unit * qtd)
-    const licItens=itens.map(it=>({
-      categoria:it.categoria,
-      fornecedor:'A definir',
-      valor_ata:it.valor_total||it.valor_unit,
-      valor_item:0,
-      num:it.num,
-      nome:it.nome,
-      unidade:it.unidade,
-      qtd:it.qtd||1,
-      valor_unit:it.valor_unit,
-      lote:it.lote
-    }));
-    licItens.push({categoria:'FRETE',fornecedor:'—',valor_ata:0,valor_item:0});
+    const licItens=montarLicItens(itens);
     const novaLic={
       ata:nomeBase,
       orgao:'Ministério / Órgão Contratante',
