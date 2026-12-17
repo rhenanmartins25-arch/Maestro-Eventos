@@ -574,7 +574,7 @@ select option{background:var(--surface2)}
           <button class="btn btn-ghost btn-sm" id="cad-add-btn" onclick="addCadItem()">＋ Adicionar Item</button>
         </div>
         <div style="overflow-x:auto"><table style="width:100%;font-size:12px">
-          <thead id="cad-itens-head"><tr><th>Categoria</th><th>Item / Descrição</th><th>Qtd</th><th>Unitário (R$)</th><th>Total</th><th></th></tr></thead>
+          <thead id="cad-itens-head"><tr><th>Categoria</th><th>Item / Descrição</th><th>Qtd</th><th>Diária</th><th>Unitário (R$)</th><th>Total</th><th></th></tr></thead>
           <tbody id="cad-itens-body"></tbody>
         </table></div>
         <div id="cad-itens-note" style="font-size:11px;color:var(--muted);margin-top:8px;font-style:italic">* Estes itens serão usados na Proposta Inicial. Após gerar a proposta, as OCs podem ser criadas normalmente.</div>
@@ -1262,6 +1262,31 @@ function diasBadge(os){
 function calcLucroOC(oc){if(!oc.valor_ata||oc.valor_ata<=0)return null;return((oc.valor_ata-oc.valor)/oc.valor_ata*100).toFixed(1);}
 function ocStatusColor(s){if(s==='CONFIRMADA')return'var(--success)';if(s==='CANCELADA')return'var(--danger)';return'var(--warning)';}
 
+function calcAnaliseOS(os){
+  const its=os.cad_itens||[];
+  const itens=its.reduce((a,i)=>a+cadTotal(i),0);
+  const ocs=state.ordens_compra.filter(oc=>oc.os_id===os.id);
+  const custoOC=ocs.reduce((a,oc)=>a+oc.valor,0);
+  const custoForn=its.reduce((a,i)=>a+(i.valor_forn!=null&&i.valor_forn!==''?Number(i.valor_forn)*cadMult(i):0),0);
+  const custo=custoOC>0?custoOC:custoForn;
+  const receita=itens>0?itens:(os.proposta||0);
+  const imposto=receita*IMPOSTO_DF;
+  const resultado=receita-custo-imposto;
+  return{itens,receita,custo,imposto,resultado,ideal:custo>0?custo/0.6:0,propostaOS:os.proposta||0};
+}
+function renderLucroDetalhe(os){
+  const el=document.getElementById('detail-lucro');if(!el||!os)return;
+  const a=calcAnaliseOS(os);
+  const pct=a.receita>0?((a.resultado/a.receita)*100).toFixed(1):null;
+  el.style.display='block';
+  el.innerHTML=`
+    <div class="lucro-row"><span class="lucro-key">${a.itens>0?'Total dos Itens (Proposta)':'Proposta (Cliente)'}</span><span class="lucro-val highlight">${brMoney(a.receita)}</span></div>
+    ${a.itens>0&&a.propostaOS>0?`<div class="lucro-row"><span class="lucro-key" style="color:var(--muted)">Valor informado na OS</span><span class="lucro-val" style="color:var(--muted)">${brMoney(a.propostaOS)}</span></div>`:''}
+    <div class="lucro-row"><span class="lucro-key">Custo Total (Fornecedores/OCs)</span><span class="lucro-val">${brMoney(a.custo)}</span></div>
+    <div class="lucro-row"><span class="lucro-key">Imposto DF 15,5%</span><span class="lucro-val">${brMoney(a.imposto)}</span></div>
+    <div class="lucro-row"><span class="lucro-key">Resultado</span><span class="lucro-val ${a.resultado>=0?'positive':'negative'}">${brMoney(a.resultado)} ${pct?pctPill(pct):''}</span></div>
+    <div class="lucro-row"><span class="lucro-key" style="color:var(--accent)">Proposta Ideal (÷0,6)</span><span class="lucro-val highlight">${brMoney(a.ideal)}</span></div>`;
+}
 function calcOSLucro(os){
   const ocs=state.ordens_compra.filter(oc=>oc.os_id===os.id);
   const custo=ocs.reduce((a,oc)=>a+oc.valor,0);
@@ -2078,19 +2103,11 @@ function openDetail(id){
     <div class="detail-row"><span class="detail-key">Contrato</span><span class="detail-val" style="font-size:11px">${os.contrato}</span></div>
     <div class="detail-row"><span class="detail-key">Status</span><span class="detail-val">${statusBadge(os.status)}</span></div>`;
 
-  const luc=calcOSLucro(os);
-  const lucPct=luc.proposta>0?((luc.resultado/luc.proposta)*100).toFixed(1):null;
-  document.getElementById('detail-lucro').innerHTML=`
-    <div class="lucro-row"><span class="lucro-key">Proposta (Cliente)</span><span class="lucro-val highlight">${brMoney(luc.proposta)}</span></div>
-    <div class="lucro-row"><span class="lucro-key">Custo Total (OCs)</span><span class="lucro-val">${brMoney(luc.custo)}</span></div>
-    <div class="lucro-row"><span class="lucro-key">Imposto DF 15,5%</span><span class="lucro-val">${brMoney(luc.imposto)}</span></div>
-    <div class="lucro-row"><span class="lucro-key">Resultado</span><span class="lucro-val ${luc.resultado>=0?'positive':'negative'}">${brMoney(luc.resultado)} ${lucPct?pctPill(lucPct):''}</span></div>
-    <div class="lucro-row"><span class="lucro-key" style="color:var(--accent)">Proposta Ideal (÷0,6)</span><span class="lucro-val highlight">${brMoney(luc.proposta_ideal)}</span></div>`;
+  renderLucroDetalhe(os);
 
   document.getElementById('relatorios-section').style.display=os.status==='APROVADO'?'block':'none';
   // Em Cadastramento: mostrar tabela de itens; demais: OCs vinculadas e lucro
   const isCad=os.status==='EM_CADASTRAMENTO';
-  document.getElementById('detail-lucro').style.display=isCad?'none':'block';
   document.getElementById('cad-itens-section').style.display='block';
   const isAprov=os.status==='AGUARDANDO_APROVACAO',isCot=os.status==='EM_COTACAO';
   document.getElementById('oc-section').style.display=(isCad||isAprov||isCot)?'none':'block';
@@ -2098,15 +2115,8 @@ function openDetail(id){
     // Itens cadastrados: visíveis e editáveis em TODOS os status
     const cadItens=os.cad_itens||[];
     document.getElementById('cad-itens-body').innerHTML=cadItens.length===0
-      ?'<tr><td colspan="6" style="color:var(--muted);font-size:12px;padding:12px">Nenhum item cadastrado ainda. Clique em ＋ Adicionar Item.</td></tr>'
-      :cadItens.map((it,i)=>`<tr id="cad-row-${i}">
-          <td><select class="form-control" style="font-size:11px;padding:2px 4px" onchange="cadCatChange(${os.id},${i},this.value)">${cadCatOptions(it.categoria,os)}</select></td>
-          <td><input class="form-control" list="cad-dl-${i}" style="font-size:11px;padding:2px 4px;min-width:240px" placeholder="Digite ou escolha o item da licitação" value="${catEsc(it.descricao)}" oninput="cadDescInput(${os.id},${i},this.value)"><datalist id="cad-dl-${i}">${cadDatalistHTML(os,i,it.categoria)}</datalist></td>
-          <td><input class="form-control" type="number" min="1" value="${it.qtd}" style="font-size:11px;padding:2px 4px;width:60px" oninput="setCadField(${os.id},${i},'qtd',parseFloat(this.value)||1)"></td>
-          <td><input class="form-control" type="number" min="0" step="0.01" placeholder="0,00" id="cad-unit-${i}" value="${it.unit||''}" style="font-size:11px;padding:2px 4px;width:90px" oninput="setCadField(${os.id},${i},'unit',parseFloat(this.value)||0)"></td>
-          <td id="cad-total-${i}" style="font-weight:600;font-size:12px">${brMoney(it.qtd*it.unit)}</td>
-          <td><button class="btn btn-ghost btn-sm" style="color:var(--danger);padding:2px 6px" onclick="removeCadItem(${os.id},${i})">✕</button></td>
-        </tr>`).join('');
+      ?'<tr><td colspan="7" style="color:var(--muted);font-size:12px;padding:12px">Nenhum item cadastrado ainda. Clique em ＋ Adicionar Item.</td></tr>'
+      :cadItens.map((it,i)=>cadRowHTML(os,it,i)).join('');
     window._currentOsId=os.id;
   }
   ajustarCadSection(os);
@@ -2191,6 +2201,21 @@ function cadCatOptions(sel,os){
   if(sel&&!todas.includes(sel)){const m=todas.find(c=>normTxt(secLabel(c))===normTxt(sel));if(m)atual=m;else todas.push(sel);}
   return todas.map(c=>`<option value="${attrEsc(c)}" ${c===atual?'selected':''}>${catEsc(secLabel(c))}</option>`).join('');
 }
+const cadMult=it=>(Number(it.qtd)||1)*(Number(it.dias)||1);
+const cadTotal=it=>cadMult(it)*(Number(it.unit)||0);
+const cadTrava=(os,cat)=>cadItensDaSecao(os,cat).length>0;   // categoria da licitação → valor unitário vem dela
+function cadRowHTML(os,it,i){
+  const trava=cadTrava(os,it.categoria);
+  return`<tr id="cad-row-${i}">
+    <td><select class="form-control" style="font-size:11px;padding:2px 4px;max-width:200px" onchange="cadCatChange(${os.id},${i},this.value)">${cadCatOptions(it.categoria,os)}</select></td>
+    <td><input class="form-control" list="cad-dl-${i}" style="font-size:11px;padding:2px 4px;min-width:260px" placeholder="Digite ou escolha o item da licitação" value="${catEsc(it.descricao)}" oninput="cadDescInput(${os.id},${i},this.value)"><datalist id="cad-dl-${i}">${cadDatalistHTML(os,i,it.categoria)}</datalist></td>
+    <td><input class="form-control" type="number" min="1" value="${it.qtd||1}" style="font-size:11px;padding:2px 4px;width:64px" oninput="setCadField(${os.id},${i},'qtd',parseFloat(this.value)||1)"></td>
+    <td><input class="form-control" type="number" min="1" value="${it.dias||1}" title="Quantidade de diárias" style="font-size:11px;padding:2px 4px;width:64px" oninput="setCadField(${os.id},${i},'dias',parseFloat(this.value)||1)"></td>
+    <td><input class="form-control" type="number" min="0" step="0.01" placeholder="0,00" id="cad-unit-${i}" value="${it.unit||''}" ${trava?'readonly tabindex="-1" title="Valor vem da licitação"':''} style="font-size:11px;padding:2px 4px;width:96px;${trava?'opacity:.7;cursor:not-allowed':''}" oninput="setCadField(${os.id},${i},'unit',parseFloat(this.value)||0)"></td>
+    <td id="cad-total-${i}" style="font-weight:600;font-size:12px;white-space:nowrap">${brMoney(cadTotal(it))}</td>
+    <td><button class="btn btn-ghost btn-sm" style="color:var(--danger);padding:2px 6px" onclick="removeCadItem(${os.id},${i})">✕</button></td>
+  </tr>`;
+}
 function cadItensDaSecao(os,cat){
   const l=os&&(state.licitacoes||[]).find(x=>x.ata===os.contrato);if(!l||!cat)return [];
   const multi=new Set(l.itens.map(i=>i.lote||'')).size>1;
@@ -2202,23 +2227,38 @@ function cadItensDaSecao(os,cat){
 function cadDatalistHTML(os,i,cat){
   return cadItensDaSecao(os,cat).map(x=>`<option value="${attrEsc(x.rotulo)}">${catEsc(brMoney(x.unit))}${x.unidade?' · '+catEsc(x.unidade):''}</option>`).join('');
 }
+function cadAplicarTrava(os,i){
+  const it=os.cad_itens[i];const u=document.getElementById('cad-unit-'+i);if(!u)return;
+  const trava=cadTrava(os,it.categoria);
+  u.readOnly=trava;u.tabIndex=trava?-1:0;u.style.opacity=trava?'.7':'';u.style.cursor=trava?'not-allowed':'';
+  u.title=trava?'Valor vem da licitação':'';
+}
 function cadCatChange(osId,i,val){
-  setCadField(osId,i,'categoria',val);
-  const os=state.ordens.find(o=>o.id===osId);
+  const os=state.ordens.find(o=>o.id===osId);const it=os&&os.cad_itens[i];if(!it)return;
+  it.categoria=val;
   const dl=document.getElementById('cad-dl-'+i);if(dl)dl.innerHTML=cadDatalistHTML(os,i,val);
-  const n=cadItensDaSecao(os,val).length;
-  if(n)showToast(`📋 ${n} itens da licitação disponíveis em "${secCurta(val)}"`);
+  if(cadTrava(os,val)){
+    // categoria da licitação: o item e o valor unitário precisam vir dela
+    it.descricao='';it.unit=0;delete it.valor_ata;
+    const row=document.getElementById('cad-row-'+i);
+    const d=row&&row.querySelector('input[list]');if(d)d.value='';
+    const u=document.getElementById('cad-unit-'+i);if(u)u.value='';
+    const t=document.getElementById('cad-total-'+i);if(t)t.textContent=brMoney(0);
+    showToast(`📋 ${cadItensDaSecao(os,val).length} itens da licitação em "${secCurta(val)}" — escolha o item`);
+  }
+  cadAplicarTrava(os,i);
+  persistCadDebounced(osId);renderLucroDetalhe(os);
 }
 function cadDescInput(osId,i,val){
-  setCadField(osId,i,'descricao',val);
   const os=state.ordens.find(o=>o.id===osId);const it=os&&os.cad_itens[i];if(!it)return;
+  it.descricao=val;
   const m=cadItensDaSecao(os,it.categoria).find(x=>x.rotulo===val);
-  if(!m)return;
-  // item da licitação escolhido: traz o valor unitário da ATA
-  setCadField(osId,i,'unit',m.unit);setCadField(osId,i,'valor_ata',m.unit);
-  const u=document.getElementById('cad-unit-'+i);if(u)u.value=m.unit;
-  const t=document.getElementById('cad-total-'+i);if(t)t.textContent=brMoney(it.qtd*it.unit);
-  showToast('✅ Valor unitário da licitação: '+brMoney(m.unit));
+  if(m){it.unit=m.unit;it.valor_ata=m.unit;showToast('✅ Valor unitário da licitação: '+brMoney(m.unit));}
+  else if(cadTrava(os,it.categoria)){it.unit=0;delete it.valor_ata;}
+  else{persistCadDebounced(osId);return;}
+  const u=document.getElementById('cad-unit-'+i);if(u)u.value=it.unit||'';
+  const t=document.getElementById('cad-total-'+i);if(t)t.textContent=brMoney(cadTotal(it));
+  persistCadDebounced(osId);renderLucroDetalhe(os);
 }
 function addCadItem(){
   const osId=window._currentOsId;
@@ -2234,17 +2274,12 @@ function addCadItem(){
   const tbody=document.getElementById('cad-itens-body');
   const tr=document.createElement('tr');
   tr.id='cad-row-'+idx;
-  tr.innerHTML=`
-    <td><select class="form-control" style="font-size:11px;padding:2px 4px" onchange="cadCatChange(${osId},${idx},this.value)">${catSelect}</select></td>
-    <td><input class="form-control" list="cad-dl-${idx}" style="font-size:11px;padding:2px 4px;min-width:240px" placeholder="Digite ou escolha o item da licitação" oninput="cadDescInput(${osId},${idx},this.value)"><datalist id="cad-dl-${idx}">${cadDatalistHTML(os,idx,catOpts[0])}</datalist></td>
-    <td><input class="form-control" type="number" min="1" value="1" style="font-size:11px;padding:2px 4px;width:60px" oninput="setCadField(${osId},${idx},'qtd',parseFloat(this.value)||1)"></td>
-    <td><input class="form-control" type="number" min="0" step="0.01" placeholder="0,00" id="cad-unit-${idx}" style="font-size:11px;padding:2px 4px;width:90px" oninput="setCadField(${osId},${idx},'unit',parseFloat(this.value)||0)"></td>
-    <td id="cad-total-${idx}" style="font-weight:600;font-size:12px">R$ 0,00</td>
-    <td><button class="btn btn-ghost btn-sm" style="color:var(--danger);padding:2px 6px" onclick="removeCadItem(${osId},${idx})">x</button></td>`;
+  tr.innerHTML=cadRowHTML(os,os.cad_itens[idx],idx).replace(/^<tr[^>]*>|<\/tr>$/g,'');
   tbody.appendChild(tr);
   // Remover mensagem vazia se existir
-  const empty=tbody.querySelector('td[colspan="6"]');
+  const empty=tbody.querySelector('td[colspan="7"]');
   if(empty)empty.closest('tr').remove();
+  renderLucroDetalhe(os);
 }
 
 function setCadField(osId,idx,field,val){
@@ -2252,10 +2287,11 @@ function setCadField(osId,idx,field,val){
   if(!os||!os.cad_itens||!os.cad_itens[idx])return;
   os.cad_itens[idx][field]=val;
   persistCadDebounced(osId);
-  if(field==='qtd'||field==='unit'){
+  if(field==='qtd'||field==='unit'||field==='dias'){
     const it=os.cad_itens[idx];
     const totalEl=document.getElementById('cad-total-'+idx);
-    if(totalEl)totalEl.textContent=brMoney(it.qtd*it.unit);
+    if(totalEl)totalEl.textContent=brMoney(cadTotal(it));
+    renderLucroDetalhe(os);
   }
 }
 
@@ -2274,32 +2310,33 @@ function ataUnitDoItem(it){
 }
 function ajustarCadSection(os){
   const cot=os.status==='EM_COTACAO';
-  document.getElementById('detail-modal-box').style.maxWidth=cot?'1180px':'760px';
+  document.getElementById('detail-modal-box').style.maxWidth='1180px';
   const head=document.getElementById('cad-itens-head'),add=document.getElementById('cad-add-btn'),note=document.getElementById('cad-itens-note');
   if(!cot){
-    head.innerHTML='<tr><th>Categoria</th><th>Item / Descrição</th><th>Qtd</th><th>Unitário (R$)</th><th>Total</th><th></th></tr>';
+    head.innerHTML='<tr><th>Categoria</th><th>Item / Descrição</th><th>Qtd</th><th>Diária</th><th>Unitário (R$)</th><th>Total</th><th></th></tr>';
     add.style.display='';
     note.textContent='* Estes itens serão usados na Proposta Inicial. Após gerar a proposta, as OCs podem ser criadas normalmente.';
     return;
   }
   add.style.display='none';
-  head.innerHTML='<tr><th>Categoria</th><th>Item</th><th>Qtd</th><th>Unit.</th><th>Total</th><th>ATA</th><th>Fornecedor</th><th>Valor Fornecedor</th><th>% de Lucro</th><th>Status</th></tr>';
+  head.innerHTML='<tr><th>Categoria</th><th>Item</th><th>Qtd</th><th>Diária</th><th>Unit.</th><th>Total</th><th>ATA</th><th>Fornecedor</th><th>Valor Fornecedor</th><th>% de Lucro</th><th>Status</th></tr>';
   note.textContent='* Itens somente para consulta. % de lucro = (ATA − valor do fornecedor) ÷ ATA; quando o item não tem ATA, usa o Total.';
   const its=os.cad_itens||[];
   const sub=t=>`<div style="font-size:10px;color:var(--muted)">${t}</div>`;
   document.getElementById('cad-itens-body').innerHTML=its.length===0
-    ?'<tr><td colspan="10" style="color:var(--muted);font-size:12px;padding:12px">Nenhum item cadastrado nesta OS.</td></tr>'
+    ?'<tr><td colspan="11" style="color:var(--muted);font-size:12px;padding:12px">Nenhum item cadastrado nesta OS.</td></tr>'
     :its.map((it,i)=>{
-      const q=it.qtd||1,tot=q*(it.unit||0);
-      const ataU=ataUnitDoItem(it),ataT=ataU!=null?ataU*q:null;
-      const custoT=it.valor_forn!=null&&it.valor_forn!==''?it.valor_forn*q:null;
+      const q=it.qtd||1,m=cadMult(it),tot=m*(it.unit||0);
+      const ataU=ataUnitDoItem(it),ataT=ataU!=null?ataU*m:null;
+      const custoT=it.valor_forn!=null&&it.valor_forn!==''?it.valor_forn*m:null;
       const base=ataT>0?ataT:tot;
       const pct=custoT!=null&&base>0?((base-custoT)/base*100).toFixed(1):null;
       const vinc=!!it.fornecedor_id;
       return`<tr>
-        <td><span class="cat-pill cat-${it.categoria}" style="margin-bottom:0;font-size:10px">${it.categoria}</span></td>
+        <td><span class="cat-pill" style="margin-bottom:0;font-size:10px;white-space:normal">${catEsc(secCurta(it.categoria))}</span></td>
         <td style="font-size:12px">${catEsc(it.descricao)}</td>
         <td style="font-size:12px;color:var(--muted)">${q}</td>
+        <td style="font-size:12px;color:var(--muted)">${it.dias||1}</td>
         <td style="font-size:12px;white-space:nowrap">${brMoney(it.unit)}</td>
         <td style="font-weight:600;white-space:nowrap">${brMoney(tot)}</td>
         <td style="font-size:12px;white-space:nowrap">${ataT!=null?brMoney(ataT):'—'}</td>
