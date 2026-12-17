@@ -720,7 +720,7 @@ select option{background:var(--surface2)}
     <div class="modal-body">
       <div class="form-row">
         <div class="form-group"><label>Nº do item</label><input id="lie-num" type="text"></div>
-        <div class="form-group"><label>Categoria</label><select id="lie-cat"></select></div>
+        <div class="form-group"><label>Seção</label><select id="lie-secao"></select></div>
       </div>
       <div class="form-group"><label>Item / Tipo de serviço ou produto *</label><input id="lie-nome" type="text"></div>
       <div class="form-group"><label>Detalhamento</label><textarea id="lie-det" rows="3"></textarea></div>
@@ -849,13 +849,16 @@ const toOC=r=>({id:r.id,os_id:r.os_id,fornecedor:r.fornecedor||'—',categoria:r
   valor_unit:num(r.valor_unit),valor:num(r.valor),valor_ata:num(r.valor_ata),status:r.status});
 const toForn=r=>({id:r.id,razao:r.razao,cnpj:r.cnpj||'',categoria:r.categoria||'',contato:r.contato||'',telefone:r.telefone||'',
   email:r.email||'',itens:Array.isArray(r.itens)?r.itens:[]});
-// GASTOS_ADM / A_CLASSIFICAR não existem em licitação: esses itens são removidos
-const CAT_FORA=['GASTOS_ADM','A_CLASSIFICAR'];
+// Licitação agrupa por SEÇÃO da planilha. Remove linhas vazias antigas e completa a seção dos itens salvos antes desta versão.
 function migrarGastosAdm(l){
-  const a=l.itens.length,c=(l.catalogo||[]).length;
-  l.itens=l.itens.filter(i=>!CAT_FORA.includes(i.categoria));
-  if(l.catalogo)l.catalogo=l.catalogo.filter(i=>!CAT_FORA.includes(i.categoria));
-  return l.itens.length!==a||(l.catalogo||[]).length!==c;
+  let mudou=false;
+  const a=l.itens.length;
+  l.itens=l.itens.filter(i=>i.nome||i.valor_ata>0);
+  if(l.itens.length!==a)mudou=true;
+  l.itens.forEach(i=>{
+    if(!i.secao&&i.nome){const c=achaCat(l,i);if(c&&c.secao){i.secao=c.secao;i.grupo=c.grupo||'';mudou=true;}}
+  });
+  return mudou;
 }
 const toLic=r=>{const l={id:r.id,ata:r.ata,orgao:r.orgao||'',objeto:r.objeto||'',contrato:r.contrato||'',inicio:r.inicio||'',fim:r.fim||'',
   status:r.status||'ATIVO',itens:Array.isArray(r.itens)?r.itens:[],catalogo:Array.isArray(r.catalogo)?r.catalogo:[]};
@@ -1476,26 +1479,31 @@ function renderFornecedores(){
 function renderLicitacoes(){
   const _abertos=[...document.querySelectorAll('#lic-container tr[id^="sub-"]')].filter(e=>e.style.display==='table-row').map(e=>e.id);
   document.getElementById('lic-container').innerHTML=state.licitacoes.map(l=>{
-    // Agrupar itens por categoria
-    const catMap={};
+    // Agrupar itens por SEÇÃO (lote + seção), na ordem da planilha
+    const multiLote=new Set((l.itens||[]).map(i=>i.lote||'')).size>1;
+    const grupos=[],gmap={};
     (l.itens||[]).forEach((it,_i)=>{
-      if(!catMap[it.categoria])catMap[it.categoria]={valor_ata:0,valor_item:0,subitens:[]};
-      catMap[it.categoria].valor_ata+=it.valor_ata||0;
-      catMap[it.categoria].valor_item+=it.valor_item||0;
-      if(it.nome)catMap[it.categoria].subitens.push(Object.assign({},it,{_i}));
+      const sec=chaveSecao(it),k=(it.lote||'')+'||'+sec;
+      if(!gmap[k]){gmap[k]={lote:it.lote||'',secao:sec,valor_ata:0,valor_item:0,subitens:[]};grupos.push(gmap[k]);}
+      const g=gmap[k];g.valor_ata+=it.valor_ata||0;g.valor_item+=it.valor_item||0;
+      if(it.nome)g.subitens.push(Object.assign({},it,{_i}));
     });
-    const catRows=Object.entries(catMap).map(([cat,dados])=>{
-      const pct=dados.valor_ata>0?((dados.valor_ata-dados.valor_item)/dados.valor_ata*100).toFixed(1):null;
-      const isExtra=cat==='FRETE';
-      const subId=`sub-${l.id}-${cat}`;
-      const subItens=dados.subitens.length>0?subItensHTML(l,dados,subId):'';
-      return`<tr class="${isExtra?'lic-extra-row':''}" style="cursor:${dados.subitens.length?'pointer':'default'}" onclick="${dados.subitens.length?`toggleSubItens('${subId}')`:''}" title="${dados.subitens.length?'Clique para ver itens':''}">
-        <td><span class="cat-pill cat-${cat}" style="margin-bottom:0">${cat}</span>${dados.subitens.length?` <span style="font-size:10px;color:var(--muted)">(${dados.subitens.length} itens) ▼</span>`:''}</td>
-        <td style="font-weight:600">${brMoney(dados.valor_ata)}</td>
-        <td>${brMoney(dados.valor_item)}</td>
+    let totAta=0,totItem=0;
+    const catRows=grupos.map((g,gi)=>{
+      totAta+=g.valor_ata;totItem+=g.valor_item;
+      const pct=g.valor_ata>0?((g.valor_ata-g.valor_item)/g.valor_ata*100).toFixed(1):null;
+      const subId=`sub-${l.id}-${gi}`;
+      const subItens=g.subitens.length>0?subItensHTML(l,g,subId):'';
+      return`<tr style="cursor:${g.subitens.length?'pointer':'default'}" onclick="${g.subitens.length?`toggleSubItens('${subId}')`:''}" title="${g.subitens.length?'Clique para ver os itens':''}">
+        <td><span style="font-weight:700;font-size:12px">${catEsc(secLabel(g.secao))}</span>${multiLote?` <span style="font-size:10px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px;color:var(--muted)">Lote ${catEsc(loteCurto(g.lote))}</span>`:''}${g.subitens.length?` <span style="font-size:10px;color:var(--muted)">(${g.subitens.length} itens) ▼</span>`:''}</td>
+        <td style="font-weight:600">${brMoney(g.valor_ata)}</td>
+        <td>${brMoney(g.valor_item)}</td>
         <td>${pctPill(pct)}</td>
       </tr>${subItens}`;
-    }).join('');
+    }).join('')+(()=>{
+      const pt=totAta>0?((totAta-totItem)/totAta*100).toFixed(1):null;
+      return grupos.length?`<tr style="background:rgba(0,0,0,.25)"><td style="font-weight:800">TOTAL DA ATA</td><td style="font-weight:800">${brMoney(totAta)}</td><td style="font-weight:700">${brMoney(totItem)}</td><td>${pctPill(pt)}</td></tr>`:'';
+    })();
     return`
       <div class="table-wrap" style="margin-bottom:20px">
         <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
@@ -1510,12 +1518,11 @@ function renderLicitacoes(){
             <span class="badge badge-aprovado">${l.status}</span>
             <button class="btn btn-ghost btn-sm" style="font-size:10px;padding:3px 8px" onclick="editarLicInfo(${l.id})">✏️ Editar info</button>
             <button class="btn btn-ghost btn-sm" style="font-size:10px;padding:3px 8px" onclick="editarItemLic(${l.id},-1)">＋ Item</button>
-            <button class="btn btn-ghost btn-sm" style="font-size:10px;padding:3px 8px" title="Classifica como RH os itens com: profissional, auxiliar, digitador, coordenação/coordenador, intérprete, função humana" onclick="aplicarRegraRH(${l.id})">🔄 Regra RH</button>
             <button class="btn btn-ghost btn-sm" style="font-size:10px;padding:3px 8px;color:var(--danger)" onclick="excluirLic(${l.id})">🗑 Excluir</button>
           </div>
         </div>
         <div style="padding:8px 16px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--border)">${l.objeto}</div>
-        <table><thead><tr><th>Categoria</th><th>Valor de Ata</th><th>Valor do Item</th><th>% Lucro</th></tr></thead><tbody>${catRows}</tbody></table>
+        <table><thead><tr><th>Seção / Serviço</th><th>Valor de Ata</th><th>Valor do Item</th><th>% Lucro</th></tr></thead><tbody>${catRows}</tbody></table>
       </div>`;
   }).join('');
   _abertos.forEach(id=>{const e=document.getElementById(id);if(e)e.style.display='table-row';});
@@ -1525,7 +1532,11 @@ function renderLicitacoes(){
 // ══════════════════════════
 //  LICITAÇÕES: editar / excluir / reclassificar
 // ══════════════════════════
-const LIC_CATS=['ALIMENTACAO','AUDIOVISUAL','MOBILIARIO','RH','TRANSPORTE','FRETE'];
+const secLabel=t=>String(t||'').replace(/ESPECIALIZADOS(?=ASSESSORIA)/,'ESPECIALIZADOS — ');
+const secCurta=t=>secLabel(t).replace(/^SEÇÃO\s+[IVXLCDM]+\s*[–-]\s*/i,'');
+const loteCurto=t=>String(t||'').split(' - ')[0].trim();
+const chaveSecao=it=>it.secao||it.categoria||'SEM SEÇÃO';
+const attrEsc=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
 const r2=v=>Math.round((Number(v)||0)*100)/100;
 async function dbDelete(table,id,ctx){
   if(!sb)return false;
@@ -1557,59 +1568,55 @@ function refreshLicTela(l){
 
 function subItensHTML(l,dados,subId){
   const pode=can('editarLic');
+  let grupoAtual=null;
   const linhas=dados.subitens.map(si=>{
     const q=si.qtd||1,tot=si.valor_ata!=null?si.valor_ata:q*(si.valor_unit||0),custo=si.valor_item||0;
     const pct=tot>0?((tot-custo)/tot*100).toFixed(1):null;
-    const cats=[...new Set([...LIC_CATS,si.categoria])];
-    return`<tr>
-      <td style="padding:4px 12px;color:var(--muted)">#${si.num==null?'—':catEsc(si.num)} ${catEsc(si.nome)}${si.lote?`<div style="font-size:10px;opacity:.7">${catEsc(si.lote)}</div>`:''}</td>
+    const secs=[...new Set(l.itens.filter(i=>(i.lote||'')===(si.lote||'')).map(chaveSecao))];
+    const sel=chaveSecao(si);
+    let banda='';
+    if((si.grupo||'')!==grupoAtual){grupoAtual=si.grupo||'';if(grupoAtual)banda=`<tr><td colspan="9" style="background:rgba(99,102,241,.12);font-weight:700;font-size:10px;padding:4px 12px;letter-spacing:.3px">${catEsc(secLabel(grupoAtual))}</td></tr>`;}
+    return banda+`<tr>
+      <td style="padding:4px 12px;color:var(--muted)">#${si.num==null?'—':catEsc(si.num)} ${catEsc(si.nome)}</td>
       <td style="font-size:10px;color:var(--muted)">${catEsc(si.unidade||'—')}</td>
       <td style="font-size:11px;color:var(--muted)">${q}</td>
-      <td style="font-weight:600">${brMoney(si.valor_unit||0)}</td>
-      <td>${brMoney(tot)}</td>
-      <td>${brMoney(custo/q)}</td>
+      <td style="font-weight:600;white-space:nowrap">${brMoney(si.valor_unit||0)}</td>
+      <td style="white-space:nowrap">${brMoney(tot)}</td>
+      <td style="white-space:nowrap">${brMoney(custo/q)}</td>
       <td>${pctPill(pct)}</td>
-      <td><select ${pode?'':'disabled'} onchange="moverItemCategoria(${l.id},${si._i},this.value)" title="Mover para outra categoria" style="font-size:10px;padding:2px 4px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px">${cats.map(c=>`<option value="${c}" ${c===si.categoria?'selected':''}>${c}</option>`).join('')}</select></td>
+      <td><select ${pode?'':'disabled'} onchange="moverItemSecao(${l.id},${si._i},this.value)" title="Mover para outra seção" style="max-width:150px;font-size:10px;padding:2px 4px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px">${secs.map(c=>`<option value="${attrEsc(c)}" ${c===sel?'selected':''}>${catEsc(secCurta(c))}</option>`).join('')}</select></td>
       <td style="white-space:nowrap"><button class="btn btn-ghost btn-sm" style="padding:2px 6px" title="Editar item" onclick="editarItemLic(${l.id},${si._i})">✏️</button><button class="btn btn-ghost btn-sm" style="padding:2px 6px;color:var(--danger)" title="Excluir item" onclick="excluirItemLic(${l.id},${si._i})">🗑</button></td>
     </tr>`;}).join('');
   return`<tr id="${subId}" style="display:none"><td colspan="4" style="padding:0"><div style="max-height:460px;overflow:auto">
     <table style="width:100%;font-size:11px;background:rgba(0,0,0,.2)">
-      <thead><tr><th style="padding:6px 12px">Item</th><th>Unid.</th><th>Qtd</th><th>Vl. Unit. ATA</th><th>Total ATA</th><th>Custo unit.</th><th>Lucro</th><th>Categoria</th><th></th></tr></thead>
+      <thead><tr><th style="padding:6px 12px">Item</th><th>Unid.</th><th>Qtd</th><th>Vl. Unit. ATA</th><th>Total ATA</th><th>Custo unit.</th><th>Lucro</th><th>Seção</th><th></th></tr></thead>
       <tbody>${linhas}</tbody></table></div></td></tr>`;
 }
 
-function aplicarRegraRH(licId){
-  if(!can('editarLic'))return deny();
-  const l=state.licitacoes.find(x=>x.id===licId);if(!l)return;
-  const alvo=l.itens.filter(it=>it.nome&&it.categoria!=='RH'&&ehRH(it.nome,(achaCat(l,it)||{}).detalhamento));
-  if(!alvo.length){showToast('✅ Nenhum item novo para classificar como RH');return;}
-  if(!confirm(`${alvo.length} item(ns) contêm as palavras-chave de RH (profissional, auxiliar, digitador, coordenação/coordenador, intérprete, função humana) e serão movidos para RH.\n\nItens que você já reclassificou manualmente também serão movidos. Continuar?`))return;
-  alvo.forEach(it=>{const c=achaCat(l,it);it.categoria='RH';if(c)c.categoria='RH';});
-  persistLic(l);refreshLicTela(l);
-  showToast(`✅ ${alvo.length} item(ns) classificados como RH`);
-}
-function moverItemCategoria(licId,idx,cat){
+function moverItemSecao(licId,idx,sec){
   if(!can('editarLic'))return deny();
   const l=state.licitacoes.find(x=>x.id===licId);const it=l&&l.itens[idx];if(!it)return;
   const c=achaCat(l,it);
-  it.categoria=cat;if(c)c.categoria=cat;
+  it.secao=sec;it.grupo='';
+  if(c){c.secao=sec;c.grupo='';}
   persistLic(l);refreshLicTela(l);
-  showToast('✅ Item movido para '+cat);
+  showToast('✅ Item movido para '+secCurta(sec));
 }
-
 let _licEdit=null;
 function editarItemLic(licId,idx){
   if(!can('editarLic'))return deny();
   const l=state.licitacoes.find(x=>x.id===licId);if(!l)return;
   const novo=idx<0;
-  const it=novo?{categoria:'ALIMENTACAO',qtd:1,valor_unit:0,valor_ata:0,valor_item:0,lote:(l.itens.find(i=>i.lote)||{}).lote||''}:l.itens[idx];
+  const it=novo?{categoria:'',qtd:1,valor_unit:0,valor_ata:0,valor_item:0,lote:(l.itens.find(i=>i.lote)||{}).lote||''}:l.itens[idx];
   if(!it)return;
   _licEdit={licId,idx,orig:{...it}};
   const q=it.qtd||1,vu=it.valor_unit!=null?it.valor_unit:(it.valor_ata||0)/q;
   const c=novo?null:achaCat(l,it);
   const set=(id,v)=>document.getElementById(id).value=v==null?'':v;
   document.getElementById('lie-title').textContent=novo?'＋ Novo item — '+l.ata:'✏️ Editar item — '+l.ata;
-  document.getElementById('lie-cat').innerHTML=[...new Set([...LIC_CATS,it.categoria])].map(x=>`<option value="${x}" ${x===it.categoria?'selected':''}>${x}</option>`).join('');
+  const secsAll=[...new Set(l.itens.map(chaveSecao))];
+  const secAtual=novo?(secsAll[0]||''):chaveSecao(it);
+  document.getElementById('lie-secao').innerHTML=secsAll.map(x=>`<option value="${attrEsc(x)}" ${x===secAtual?'selected':''}>${catEsc(secLabel(x))}</option>`).join('');
   set('lie-num',it.num);set('lie-nome',it.nome);set('lie-det',c?c.detalhamento:'');set('lie-un',it.unidade);set('lie-lote',it.lote);
   set('lie-qtd',q);set('lie-vu',vu);set('lie-cu',r2((it.valor_item||0)/q));
   document.getElementById('lie-lotes').innerHTML=[...new Set(l.itens.map(i=>i.lote).filter(Boolean))].map(x=>`<option value="${catEsc(x)}">`).join('');
@@ -1637,18 +1644,21 @@ function salvarItemLic(){
   const mesmo=idx>=0&&q===(orig.qtd||1)&&Math.abs(vu-(orig.valor_unit!=null?orig.valor_unit:(orig.valor_ata||0)/(orig.qtd||1)))<1e-9;
   const tot=mesmo&&orig.valor_ata!=null?orig.valor_ata:r2(q*vu);
   const numRaw=v('lie-num').trim(),numI=parseInt(numRaw,10);
-  const campos={categoria:v('lie-cat'),num:numRaw===''?null:(isNaN(numI)?numRaw:numI),nome,unidade:v('lie-un').trim(),lote:v('lie-lote').trim(),
+  const secSel=v('lie-secao');
+  const campos={categoria:(idx>=0&&orig.categoria!=null?orig.categoria:(inferirCategoria(nome,v('lie-det'))||'')),num:numRaw===''?null:(isNaN(numI)?numRaw:numI),nome,unidade:v('lie-un').trim(),lote:v('lie-lote').trim(),
     qtd:q,valor_unit:vu,valor_ata:tot,valor_item:r2(cu*q)};
   const det=v('lie-det').trim();
   if(idx>=0){
     const it=l.itens[idx];const c=achaCat(l,orig);
+    const mudouSec=secSel!==chaveSecao(orig);
     Object.assign(it,campos);
-    if(c)Object.assign(c,{categoria:campos.categoria,num:campos.num,nome,unidade:campos.unidade,lote:campos.lote,qtd:q,valor_unit:vu,valor_total:tot,detalhamento:det});
+    if(mudouSec){it.secao=secSel;it.grupo='';}
+    if(c){Object.assign(c,{categoria:campos.categoria,num:campos.num,nome,unidade:campos.unidade,lote:campos.lote,qtd:q,valor_unit:vu,valor_total:tot,detalhamento:det});if(mudouSec){c.secao=secSel;c.grupo='';}}
   }else{
-    const it={fornecedor:'A definir',...campos};
-    const k=l.itens.findIndex(x=>!x.nome&&x.categoria==='FRETE');
-    if(k>=0)l.itens.splice(k,0,it);else l.itens.push(it);
-    if(l.catalogo&&l.catalogo.length)l.catalogo.push({num:campos.num,nome,detalhamento:det,unidade:campos.unidade,qtd:q,valor_unit:vu,valor_total:tot,categoria:campos.categoria,lote:campos.lote,secao:'',grupo:''});
+    const it={fornecedor:'A definir',...campos,secao:secSel,grupo:''};
+    const ult=l.itens.map(chaveSecao).lastIndexOf(secSel);
+    if(ult>=0)l.itens.splice(ult+1,0,it);else l.itens.push(it);
+    if(l.catalogo&&l.catalogo.length)l.catalogo.push({num:campos.num,nome,detalhamento:det,unidade:campos.unidade,qtd:q,valor_unit:vu,valor_total:tot,categoria:campos.categoria,lote:campos.lote,secao:secSel,grupo:''});
   }
   persistLic(l);closeModal('modal-liteme');refreshLicTela(l);
   showToast(idx>=0?'✅ Item atualizado!':'✅ Item adicionado!');
@@ -1656,7 +1666,7 @@ function salvarItemLic(){
 function excluirItemLic(licId,idx){
   if(!can('editarLic'))return deny();
   const l=state.licitacoes.find(x=>x.id===licId);const it=l&&l.itens[idx];if(!it)return;
-  if(!confirm(`Excluir o item "${it.nome||it.categoria}"?`))return;
+  if(!confirm(`Excluir o item "${it.nome||chaveSecao(it)}"?`))return;
   const c=achaCat(l,it);
   l.itens.splice(idx,1);
   if(c){const k=l.catalogo.indexOf(c);if(k>=0)l.catalogo.splice(k,1);}
@@ -2600,11 +2610,10 @@ function handleExcelUploadModal(input){
       // os itens entram individualmente ao salvar; a tabela manual por categoria não é usada
       document.getElementById('lic-itens-body').innerHTML='';
       _licItemCount=0;
-      const cats={};
-      itens.forEach(it=>{cats[it.categoria]=(cats[it.categoria]||0)+1;});
+      const nSecoes=new Set(itens.map(i=>i.secao||'')).size;
       const statusEl=document.getElementById('lic-import-status');
       statusEl.style.display='block';
-      statusEl.textContent=`✅ ${itens.length} itens lidos (${Object.entries(cats).map(([c,n])=>c+' '+n).join(', ')}). Preencha o Órgão e clique em Salvar: a licitação será criada uma única vez, com todos os itens. Custos e lucro você ajusta item a item depois.${msgDescartados()}`;
+      statusEl.textContent=`✅ ${itens.length} itens lidos em ${nSecoes} seções. Preencha o Órgão e clique em Salvar: a licitação será criada uma única vez, com todos os itens. Custos e lucro você ajusta item a item depois.${msgDescartados()}`;
       input.value='';
     }catch(err){showToast('⚠️ Erro ao ler o arquivo: '+err.message,'var(--danger)');}
   };
@@ -2665,7 +2674,7 @@ function parseMEC(wb,itens,secoes){
         const v=numBR(row[ic+3]);
         it={num:null,nome,detalhamento:'',unidade:'ORÇAMENTO DESTINADO',qtd:1,valor_unit:v,valor_total:v};
       }
-      if(it){const _c=inferirCategoria(nome,row[ic+2]);if(!_c){_descartados++;it=null;}else it.categoria=_c;}
+      if(it){it.categoria=inferirCategoria(nome,row[ic+2])||'';}
       if(it){
         it.lote=lote;it.secao=secao;it.grupo=grupo;
         if(primeiro){it.cab=cab;primeiro=false;}
@@ -2683,12 +2692,11 @@ function parseMEC(wb,itens,secoes){
 
 let _modalImport=null;
 function montarLicItens(itens){
-  const out=itens.map(it=>({
-    categoria:it.categoria,fornecedor:'A definir',valor_ata:it.valor_total||it.valor_unit,valor_item:0,
-    num:it.num,nome:it.nome,unidade:it.unidade,qtd:it.qtd||1,valor_unit:it.valor_unit,lote:it.lote
+  return itens.map(it=>({
+    categoria:it.categoria||'',fornecedor:'A definir',valor_ata:it.valor_total||it.valor_unit,valor_item:0,
+    num:it.num,nome:it.nome,unidade:it.unidade,qtd:it.qtd||1,valor_unit:it.valor_unit,lote:it.lote,
+    secao:it.secao||'',grupo:it.grupo||''
   }));
-  out.push({categoria:'FRETE',fornecedor:'—',valor_ata:0,valor_item:0});
-  return out;
 }
 async function importarDoPlanilha(wb,nomeArquivo,opts){
   if(!(can('editarLic')))return deny();
@@ -2746,7 +2754,6 @@ async function importarDoPlanilha(wb,nomeArquivo,opts){
       if(Number.isFinite(parseFloat(numItem))&&nome&&nome.length>3&&nome.length<200&&!nome.toUpperCase().includes('TIPO DE SERV')){
         const lote=sheetName.trim();
         const cat=inferirCategoria(nome,detalhamento);
-        if(!cat){_descartados++;return;}
         itens.push({
           num:parseInt(numItem),
           nome,
@@ -2798,9 +2805,15 @@ async function importarDoPlanilha(wb,nomeArquivo,opts){
       const intocada=(jaExiste.itens||[]).every(i=>!i.valor_item);
       const patch={catalogo:itens};
       if(intocada){
-        const novos=itens.map(it=>({categoria:it.categoria,fornecedor:'A definir',valor_ata:it.valor_total||it.valor_unit,valor_item:0,num:it.num,nome:it.nome,unidade:it.unidade,qtd:it.qtd||1,valor_unit:it.valor_unit,lote:it.lote}));
-        novos.push({categoria:'FRETE',fornecedor:'—',valor_ata:0,valor_item:0});
+        const novos=montarLicItens(itens);
         patch.itens=novos;jaExiste.itens=novos;
+      }else{
+        // há edições do usuário: preserva e só acrescenta o que falta / completa a seção
+        const ex=new Map(jaExiste.itens.map(i=>[catKey(i),i]));
+        const add=[];
+        montarLicItens(itens).forEach(n=>{const e=ex.get(catKey(n));if(e){if(!e.secao&&n.secao){e.secao=n.secao;e.grupo=n.grupo;}}else add.push(n);});
+        jaExiste.itens=[...jaExiste.itens.filter(i=>i.nome||i.valor_ata>0),...add];
+        patch.itens=jaExiste.itens;
       }
       jaExiste.catalogo=itens;
       dbUpdate('licitacoes',jaExiste.id,patch,'atualizar catálogo');
@@ -2958,7 +2971,7 @@ function selecionarItemCatalogo(idx){
 
   // Preenche campos do formulário
   document.getElementById('oc-desc').value=item.nome;
-  document.getElementById('oc-cat').value=item.categoria;
+  if(item.categoria)document.getElementById('oc-cat').value=item.categoria;
 
   // Valor de Ata = valor da planilha (referência)
   if(item.valor_unit>0){
