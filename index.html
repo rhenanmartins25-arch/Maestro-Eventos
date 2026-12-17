@@ -581,7 +581,7 @@ select option{background:var(--surface2)}
       </div>
       <div class="detail-card" id="oc-section">
         <h3>Ordens de Compra Vinculadas</h3>
-        <table style="width:100%"><thead><tr><th>Categoria</th><th>Item</th><th>Fornecedor</th><th>Qtd</th><th>Unit.</th><th>Total</th><th>Ata</th><th>% Lucro</th><th>Status</th></tr></thead><tbody id="detail-oc"></tbody></table>
+        <table style="width:100%"><thead><tr><th>Categoria</th><th>Itens</th><th>Fornecedor</th><th>Qtd</th><th>Unit.</th><th>Total</th><th>Ata</th><th>% Lucro</th><th>Status</th></tr></thead><tbody id="detail-oc"></tbody></table>
       </div>
     </div>
     <div class="modal-footer" id="detail-actions"></div>
@@ -2129,7 +2129,7 @@ function openDetail(id){
       const pct=calcLucroOC(oc);
       return`<tr>
         <td><span class="cat-pill cat-${oc.categoria}" style="margin-bottom:0;font-size:10px">${oc.categoria}</span></td>
-        <td style="font-size:11px">${catEsc(oc.descricao)}</td>
+        <td style="font-size:11px;max-width:340px;line-height:1.35" title="${attrEsc(oc.descricao)}">${catEsc(String(oc.descricao||'').length>140?String(oc.descricao).slice(0,140)+'…':oc.descricao)}</td>
         <td style="font-size:11px">${oc.fornecedor}</td>
         <td style="font-size:11px;color:var(--muted)">${oc.qtd||1}</td>
         <td style="font-size:11px;color:var(--muted)">${brMoney(oc.valor_unit||oc.valor)}</td>
@@ -2323,7 +2323,7 @@ function ajustarCadSection(os){
   }
   add.style.display='none';
   head.innerHTML='<tr><th>Categoria</th><th>Item</th><th>Qtd</th><th>Diária</th><th>Unit.</th><th>Total</th><th>ATA</th><th>Fornecedor</th><th>Valor Fornecedor</th><th>% de Lucro</th><th>Status</th></tr>';
-  note.textContent=bloq?'🔒 Cadastramento bloqueado após a aprovação. As Ordens de Compra geradas estão em "Ordens de Compra Vinculadas". % de lucro = (ATA − valor do fornecedor) ÷ ATA.':'* Itens somente para consulta. % de lucro = (ATA − valor do fornecedor) ÷ ATA; quando o item não tem ATA, usa o Total.';
+  note.textContent=bloq?'🔒 Cadastramento bloqueado após a aprovação. As Ordens de Compra (uma por fornecedor) estão em "Ordens de Compra Vinculadas". % de lucro = (ATA − valor do fornecedor) ÷ ATA.':'* Itens somente para consulta. % de lucro = (ATA − valor do fornecedor) ÷ ATA; quando o item não tem ATA, usa o Total.';
   const its=os.cad_itens||[];
   const sub=t=>`<div style="font-size:10px;color:var(--muted)">${t}</div>`;
   document.getElementById('cad-itens-body').innerHTML=its.length===0
@@ -2425,25 +2425,38 @@ function removeCadItem(osId,idx){
   openDetail(osId);
 }
 
+// Uma OC por FORNECEDOR: soma todos os itens cotados com ele
 async function gerarOCsDaCotacao(os){
   const its=os.cad_itens||[];
-  for(const it of its){
-    const oc=it.oc_id?state.ordens_compra.find(o=>o.id===it.oc_id):null;
-    const f=it.fornecedor_id?state.fornecedores.find(x=>x.id===it.fornecedor_id):null;
-    if(!f){
-      if(oc){if(!(await dbDelete('ordens_compra',oc.id,'remover OC sem fornecedor')))return false;state.ordens_compra=state.ordens_compra.filter(o=>o!==oc);}
-      delete it.oc_id;continue;
-    }
-    const m=cadMult(it),vu=Number(it.valor_forn)||0,ataU=ataUnitDoItem(it);
-    const row={fornecedor:f.razao,categoria:f.categoria||'',descricao:it.descricao||'',qtd:m,valor_unit:vu,valor:vu*m,valor_ata:(ataU!=null?ataU:(Number(it.unit)||0))*m};
+  const geradas=new Set(its.map(i=>i.oc_id).filter(Boolean));
+  const antigas=state.ordens_compra.filter(o=>o.os_id===os.id&&geradas.has(o.id));
+  const porForn=new Map();
+  its.forEach(it=>{if(it.fornecedor_id){if(!porForn.has(it.fornecedor_id))porForn.set(it.fornecedor_id,[]);porForn.get(it.fornecedor_id).push(it);}});
+  const usadas=new Set();
+  for(const [fid,lista] of porForn){
+    const f=state.fornecedores.find(x=>x.id===fid);if(!f)continue;
+    let valor=0,ata=0;
+    lista.forEach(it=>{const m=cadMult(it),ataU=ataUnitDoItem(it);valor+=(Number(it.valor_forn)||0)*m;ata+=(ataU!=null?ataU:(Number(it.unit)||0))*m;});
+    const nomes=lista.map(i=>i.descricao||'(sem descrição)');
+    const row={fornecedor:f.razao,categoria:f.categoria||'',descricao:`${lista.length} ${lista.length>1?'itens':'item'}: ${nomes.join('; ')}`,qtd:1,valor_unit:valor,valor,valor_ata:ata};
+    let oc=antigas.find(o=>o.fornecedor===f.razao&&!usadas.has(o.id));
     if(oc){
       Object.assign(oc,row);
-      if(oc.id>0&&!(await dbUpdate('ordens_compra',oc.id,row,'atualizar OC da cotação')))return false;
+      if(oc.id>0&&!(await dbUpdate('ordens_compra',oc.id,row,'atualizar OC do fornecedor')))return false;
     }else{
-      const saved=await dbInsert('ordens_compra',{os_id:os.id,...row,status:'PENDENTE'},'criar OC da cotação');
+      const saved=await dbInsert('ordens_compra',{os_id:os.id,...row,status:'PENDENTE'},'criar OC do fornecedor');
       if(!saved)return false;
-      state.ordens_compra.push(toOC(saved));it.oc_id=saved.id;
+      oc=toOC(saved);state.ordens_compra.push(oc);
     }
+    usadas.add(oc.id);
+    lista.forEach(it=>{it.oc_id=oc.id;});
+  }
+  // itens sem fornecedor perdem o vínculo; OCs geradas antes que não são mais usadas (fornecedor removido ou OC por item antiga) são excluídas
+  its.forEach(it=>{if(!it.fornecedor_id)delete it.oc_id;});
+  for(const oc of antigas){
+    if(usadas.has(oc.id))continue;
+    if(!(await dbDelete('ordens_compra',oc.id,'remover OC antiga')))return false;
+    state.ordens_compra=state.ordens_compra.filter(o=>o!==oc);
   }
   await dbUpdate('ordens_servico',os.id,{cad_itens:its},'vincular OCs aos itens');
   return true;
@@ -2463,7 +2476,7 @@ async function avancarStatus(id){
   os.status=novoStatus;
   persistOSLogsStatus(os);
   closeModal('modal-os-detail');
-  showToast(`✅ Status → ${STATUS_LABELS[novoStatus]}`+(novoStatus==='APROVADO'?' — OCs geradas a partir da cotação':''));
+  showToast(`✅ Status → ${STATUS_LABELS[novoStatus]}`+(novoStatus==='APROVADO'?' — OCs geradas por fornecedor':''));
   renderDashboard();renderKanban();renderOrdens();
 }
 
