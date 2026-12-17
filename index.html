@@ -1187,6 +1187,7 @@ async function loadAll(){
   await loadUsuarios();
   // catálogo = itens importados da planilha (última licitação com catálogo)
   recalcCatalogo();
+  try{await consolidarOCsDuplicadas();}catch(e){console.warn('consolidar OCs',e);}
   dbStatus(true,'Supabase conectado');
   return true;
 }
@@ -2129,7 +2130,7 @@ function openDetail(id){
       const pct=calcLucroOC(oc);
       return`<tr>
         <td><span class="cat-pill cat-${oc.categoria}" style="margin-bottom:0;font-size:10px">${oc.categoria}</span></td>
-        <td style="font-size:11px;max-width:340px;line-height:1.35" title="${attrEsc(oc.descricao)}">${catEsc(String(oc.descricao||'').length>140?String(oc.descricao).slice(0,140)+'…':oc.descricao)}</td>
+        <td style="font-size:11px;max-width:340px;line-height:1.35" title="${attrEsc(oc.descricao)}">${catEsc(/^\d+ itens?:/.test(oc.descricao||'')?String(oc.descricao).split(':')[0]:(String(oc.descricao||'').length>140?String(oc.descricao).slice(0,140)+'…':oc.descricao))}</td>
         <td style="font-size:11px">${oc.fornecedor}</td>
         <td style="font-size:11px;color:var(--muted)">${oc.qtd||1}</td>
         <td style="font-size:11px;color:var(--muted)">${brMoney(oc.valor_unit||oc.valor)}</td>
@@ -2426,6 +2427,17 @@ function removeCadItem(osId,idx){
 }
 
 // Uma OC por FORNECEDOR: soma todos os itens cotados com ele
+async function consolidarOCsDuplicadas(){
+  for(const os of state.ordens){
+    if(!['APROVADO','EM_PRODUCAO','FINALIZADO'].includes(os.status))continue;
+    const ids=new Set((os.cad_itens||[]).map(i=>i.oc_id).filter(Boolean));
+    const ger=state.ordens_compra.filter(o=>o.os_id===os.id&&ids.has(o.id));
+    const forns=new Set(ger.map(o=>o.fornecedor));
+    if(ger.length<=forns.size)continue;                      // já está uma por fornecedor
+    if(ger.some(o=>o.status&&o.status!=='PENDENTE'))continue; // não mexe em OC já confirmada
+    await gerarOCsDaCotacao(os);
+  }
+}
 async function gerarOCsDaCotacao(os){
   const its=os.cad_itens||[];
   const geradas=new Set(its.map(i=>i.oc_id).filter(Boolean));
