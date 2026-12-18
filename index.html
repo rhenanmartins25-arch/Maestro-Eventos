@@ -242,6 +242,21 @@ select option{background:var(--surface2)}
 ::-webkit-scrollbar-thumb{background:var(--border);border-radius:10px}
 @media(max-width:1024px){.stats-row{grid-template-columns:repeat(2,1fr)}.forn-grid{grid-template-columns:repeat(2,1fr)}.analise-panel{grid-template-columns:1fr}}
 @media(max-width:768px){.sidebar{display:none}.detail-grid{grid-template-columns:1fr}.form-row{grid-template-columns:1fr}.form-row3{grid-template-columns:1fr}}
+
+.cad-pick{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:260px;cursor:pointer;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:12px;transition:.15s}
+.cad-pick:hover{border-color:var(--accent);background:rgba(99,102,241,.08)}
+.cad-pick .ph{color:var(--muted)}
+.cad-pick .cad-caret{color:var(--accent);font-size:11px;flex:none}
+.pk-search{width:100%;padding:10px 14px;font-size:14px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:10px;outline:none}
+.pk-search:focus{border-color:var(--accent)}
+.pk-list{margin-top:12px;max-height:52vh;overflow:auto;display:flex;flex-direction:column;gap:6px;padding-right:2px}
+.pk-it{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 14px;border:1px solid var(--border);border-radius:10px;background:rgba(255,255,255,.02);cursor:pointer;transition:.12s}
+.pk-it:hover{border-color:var(--accent);background:rgba(99,102,241,.12);transform:translateX(2px)}
+.pk-it.sel{border-color:var(--accent);background:rgba(99,102,241,.18)}
+.pk-nm{font-size:13px;font-weight:600;line-height:1.3}
+.pk-sub{font-size:11px;color:var(--muted);margin-top:3px;display:flex;gap:8px;flex-wrap:wrap}
+.pk-pr{font-weight:800;font-size:14px;white-space:nowrap;color:var(--accent)}
+.pk-tag{background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:0 6px}
 </style>
 </head>
 <body>
@@ -752,6 +767,17 @@ select option{background:var(--surface2)}
       <div style="font-size:11px;color:var(--muted)">💡 Informe o custo unitário <b>ou</b> o % de lucro — o outro é calculado.</div>
     </div>
     <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-liteme')">Cancelar</button><button class="btn btn-primary" onclick="salvarItemLic()">Salvar item</button></div>
+  </div>
+</div>
+
+<div class="modal-bg" id="modal-pick-item">
+  <div class="modal" style="max-width:660px">
+    <div class="modal-header"><span class="modal-title" id="pk-title">📋 Escolher item da licitação</span><button class="modal-close" onclick="closeModal('modal-pick-item')">✕</button></div>
+    <div class="modal-body">
+      <input class="pk-search" id="pk-q" type="text" placeholder="🔍 Buscar item pelo nome ou número..." autocomplete="off" oninput="pkFiltrar()" onkeydown="pkTecla(event)">
+      <div id="pk-count" style="font-size:11px;color:var(--muted);margin-top:8px"></div>
+      <div class="pk-list" id="pk-list"></div>
+    </div>
   </div>
 </div>
 
@@ -2211,7 +2237,9 @@ function cadRowHTML(os,it,i){
   const trava=cadTrava(os,it.categoria);
   return`<tr id="cad-row-${i}">
     <td><select class="form-control" style="font-size:11px;padding:2px 4px;max-width:200px" onchange="cadCatChange(${os.id},${i},this.value)">${cadCatOptions(it.categoria,os)}</select></td>
-    <td><input class="form-control" list="cad-dl-${i}" style="font-size:11px;padding:2px 4px;min-width:260px" placeholder="Digite ou escolha o item da licitação" value="${catEsc(it.descricao)}" oninput="cadDescInput(${os.id},${i},this.value)"><datalist id="cad-dl-${i}">${cadDatalistHTML(os,i,it.categoria)}</datalist></td>
+    ${trava
+      ?`<td><div class="cad-pick" onclick="abrirSeletorItem(${os.id},${i})" title="Clique para escolher ou trocar o item"><span id="cad-desc-${i}" class="${it.descricao?'':'ph'}">${it.descricao?catEsc(it.descricao):'Escolher item da licitação'}</span><span class="cad-caret">▾</span></div></td>`
+      :`<td><input class="form-control" style="font-size:11px;padding:2px 4px;min-width:260px" placeholder="Descrição do item" value="${catEsc(it.descricao)}" oninput="cadDescInput(${os.id},${i},this.value)"></td>`}
     <td><input class="form-control" type="number" min="1" value="${it.qtd||1}" style="font-size:11px;padding:2px 4px;width:64px" oninput="setCadField(${os.id},${i},'qtd',parseFloat(this.value)||1)"></td>
     <td><input class="form-control" type="number" min="1" value="${it.dias||1}" title="Quantidade de diárias" style="font-size:11px;padding:2px 4px;width:64px" oninput="setCadField(${os.id},${i},'dias',parseFloat(this.value)||1)"></td>
     <td><input class="form-control" type="number" min="0" step="0.01" placeholder="0,00" id="cad-unit-${i}" value="${it.unit||''}" ${trava?'readonly tabindex="-1" title="Valor vem da licitação"':''} style="font-size:11px;padding:2px 4px;width:96px;${trava?'opacity:.7;cursor:not-allowed':''}" oninput="setCadField(${os.id},${i},'unit',parseFloat(this.value)||0)"></td>
@@ -2225,9 +2253,9 @@ function cadItensDaSecao(os,cat){
   const alvo=normTxt(secLabel(cat));
   return l.itens.filter(i=>i.nome&&(chaveSecao(i)===cat||normTxt(secLabel(chaveSecao(i)))===alvo)).map(i=>({
     rotulo:i.nome+(multi&&i.lote?` (Lote ${loteCurto(i.lote)})`:''),
-    unit:Number(i.valor_unit)||0,unidade:i.unidade||''}));
+    unit:Number(i.valor_unit)||0,unidade:i.unidade||'',num:i.num}));
 }
-function cadDatalistHTML(os,i,cat){
+function _cadDatalistHTML_legado(os,i,cat){
   return cadItensDaSecao(os,cat).map(x=>`<option value="${attrEsc(x.rotulo)}">${catEsc(brMoney(x.unit))}${x.unidade?' · '+catEsc(x.unidade):''}</option>`).join('');
 }
 function cadAplicarTrava(os,i){
@@ -2236,21 +2264,49 @@ function cadAplicarTrava(os,i){
   u.readOnly=trava;u.tabIndex=trava?-1:0;u.style.opacity=trava?'.7':'';u.style.cursor=trava?'not-allowed':'';
   u.title=trava?'Valor vem da licitação':'';
 }
+function cadRefazerLinha(os,i){
+  const tr=document.getElementById('cad-row-'+i);if(!tr)return;
+  tr.innerHTML=cadRowHTML(os,os.cad_itens[i],i).replace(/^<tr[^>]*>|<\/tr>$/g,'');
+}
 function cadCatChange(osId,i,val){
   const os=state.ordens.find(o=>o.id===osId);const it=os&&os.cad_itens[i];if(!it)return;
   it.categoria=val;
-  const dl=document.getElementById('cad-dl-'+i);if(dl)dl.innerHTML=cadDatalistHTML(os,i,val);
-  if(cadTrava(os,val)){
-    // categoria da licitação: o item e o valor unitário precisam vir dela
-    it.descricao='';it.unit=0;delete it.valor_ata;
-    const row=document.getElementById('cad-row-'+i);
-    const d=row&&row.querySelector('input[list]');if(d)d.value='';
-    const u=document.getElementById('cad-unit-'+i);if(u)u.value='';
-    const t=document.getElementById('cad-total-'+i);if(t)t.textContent=brMoney(0);
-    showToast(`📋 ${cadItensDaSecao(os,val).length} itens da licitação em "${secCurta(val)}" — escolha o item`);
-  }
-  cadAplicarTrava(os,i);
+  if(cadTrava(os,val)){it.descricao='';it.unit=0;delete it.valor_ata;}   // categoria da licitação: escolher o item de novo
+  cadRefazerLinha(os,i);
   persistCadDebounced(osId);renderLucroDetalhe(os);
+  if(cadTrava(os,val))abrirSeletorItem(osId,i);
+}
+let _pick=null;
+function abrirSeletorItem(osId,i){
+  const os=state.ordens.find(o=>o.id===osId);const it=os&&os.cad_itens[i];if(!it)return;
+  if(['APROVADO','EM_PRODUCAO','FINALIZADO','EM_COTACAO'].includes(os.status))return;
+  const lista=cadItensDaSecao(os,it.categoria);
+  _pick={osId,i,lista,atual:it.descricao||''};
+  document.getElementById('pk-title').textContent='📋 '+secCurta(it.categoria);
+  document.getElementById('pk-q').value='';
+  pkFiltrar();openModal('modal-pick-item');
+  setTimeout(()=>document.getElementById('pk-q').focus(),60);
+}
+function pkFiltrar(){
+  if(!_pick)return;
+  const q=normTxt(document.getElementById('pk-q').value).trim();
+  const vis=_pick.lista.map((m,k)=>({m,k})).filter(x=>!q||normTxt(x.m.rotulo+' '+(x.m.num||'')).includes(q));
+  _pick.vis=vis;
+  document.getElementById('pk-count').textContent=`${vis.length} de ${_pick.lista.length} itens`+(_pick.atual?' · item atual destacado':'');
+  document.getElementById('pk-list').innerHTML=vis.length?vis.map(({m,k})=>`<div class="pk-it ${m.rotulo===_pick.atual?'sel':''}" onclick="escolherItemLic(${k})">
+      <div><div class="pk-nm">${m.rotulo===_pick.atual?'✓ ':''}${catEsc(m.rotulo)}</div><div class="pk-sub">${m.num!=null&&m.num!==''?`<span>#${catEsc(m.num)}</span>`:''}${m.unidade?`<span class="pk-tag">${catEsc(m.unidade)}</span>`:''}</div></div>
+      <div class="pk-pr">${brMoney(m.unit)}</div></div>`).join(''):'<div style="color:var(--muted);padding:18px;text-align:center">Nenhum item encontrado</div>';
+}
+function pkTecla(e){
+  if(e.key==='Escape'){e.stopPropagation();closeModal('modal-pick-item');}
+  else if(e.key==='Enter'&&_pick&&_pick.vis&&_pick.vis.length){e.preventDefault();escolherItemLic(_pick.vis[0].k);}
+}
+function escolherItemLic(k){
+  if(!_pick)return;const m=_pick.lista[k];if(!m)return;
+  const {osId,i}=_pick;
+  cadDescInput(osId,i,m.rotulo);            // grava a descrição e traz o valor unitário da licitação
+  const os=state.ordens.find(o=>o.id===osId);if(os)cadRefazerLinha(os,i);
+  closeModal('modal-pick-item');
 }
 function cadDescInput(osId,i,val){
   const os=state.ordens.find(o=>o.id===osId);const it=os&&os.cad_itens[i];if(!it)return;
