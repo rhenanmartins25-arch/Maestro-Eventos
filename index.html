@@ -246,6 +246,8 @@ select option{background:var(--surface2)}
 .cad-pick{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:260px;cursor:pointer;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:12px;transition:.15s}
 .cad-pick:hover{border-color:var(--accent);background:rgba(99,102,241,.08)}
 .cad-pick .ph{color:var(--muted)}
+.cad-pick>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cad-pick.cat{min-width:210px;max-width:240px}
 .cad-pick .cad-caret{color:var(--accent);font-size:11px;flex:none}
 .pk-search{width:100%;padding:10px 14px;font-size:14px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:10px;outline:none}
 .pk-search:focus{border-color:var(--accent)}
@@ -2236,7 +2238,7 @@ const cadTrava=(os,cat)=>cadItensDaSecao(os,cat).length>0;   // categoria da lic
 function cadRowHTML(os,it,i){
   const trava=cadTrava(os,it.categoria);
   return`<tr id="cad-row-${i}">
-    <td><select class="form-control" style="font-size:11px;padding:2px 4px;max-width:200px" onchange="cadCatChange(${os.id},${i},this.value)">${cadCatOptions(it.categoria,os)}</select></td>
+    <td><div class="cad-pick cat" onclick="abrirSeletorCategoria(${os.id},${i})" title="${attrEsc(secLabel(it.categoria))} — clique para trocar"><span id="cad-cat-${i}" class="${it.categoria?'':'ph'}">${it.categoria?catEsc(secLabel(it.categoria)):'Escolher categoria'}</span><span class="cad-caret">▾</span></div></td>
     ${trava
       ?`<td><div class="cad-pick" onclick="abrirSeletorItem(${os.id},${i})" title="Clique para escolher ou trocar o item"><span id="cad-desc-${i}" class="${it.descricao?'':'ph'}">${it.descricao?catEsc(it.descricao):'Escolher item da licitação'}</span><span class="cad-caret">▾</span></div></td>`
       :`<td><input class="form-control" style="font-size:11px;padding:2px 4px;min-width:260px" placeholder="Descrição do item" value="${catEsc(it.descricao)}" oninput="cadDescInput(${os.id},${i},this.value)"></td>`}
@@ -2277,29 +2279,56 @@ function cadCatChange(osId,i,val){
   if(cadTrava(os,val))abrirSeletorItem(osId,i);
 }
 let _pick=null;
+function abrirSeletorCategoria(osId,i){
+  const os=state.ordens.find(o=>o.id===osId);const it=os&&os.cad_itens[i];if(!it)return;
+  if(['APROVADO','EM_PRODUCAO','FINALIZADO','EM_COTACAO'].includes(os.status))return;
+  const {secs,fixas}=cadCatLista(os);
+  let vals=[...secs,...fixas.filter(f=>!secs.includes(f))];
+  let atual=it.categoria;
+  if(atual&&!vals.includes(atual)){const m=vals.find(c=>normTxt(secLabel(c))===normTxt(atual));if(m)atual=m;else vals.push(atual);}
+  const lista=vals.map(v=>({valor:v,rotulo:secLabel(v),n:cadItensDaSecao(os,v).length}));
+  _pick={modo:'cat',osId,i,lista,atual};
+  document.getElementById('pk-title').textContent='🏷️ Categoria do item';
+  document.getElementById('pk-q').placeholder='🔍 Buscar categoria...';
+  document.getElementById('pk-q').value='';
+  pkFiltrar();openModal('modal-pick-item');
+  setTimeout(()=>document.getElementById('pk-q').focus(),60);
+}
+function pkEscolher(k){if(_pick&&_pick.modo==='cat')escolherCategoria(k);else escolherItemLic(k);}
+function escolherCategoria(k){
+  if(!_pick)return;const m=_pick.lista[k];if(!m)return;
+  const {osId,i}=_pick;
+  closeModal('modal-pick-item');
+  cadCatChange(osId,i,m.valor);
+}
 function abrirSeletorItem(osId,i){
   const os=state.ordens.find(o=>o.id===osId);const it=os&&os.cad_itens[i];if(!it)return;
   if(['APROVADO','EM_PRODUCAO','FINALIZADO','EM_COTACAO'].includes(os.status))return;
   const lista=cadItensDaSecao(os,it.categoria);
-  _pick={osId,i,lista,atual:it.descricao||''};
+  _pick={modo:'item',osId,i,lista,atual:it.descricao||''};
   document.getElementById('pk-title').textContent='📋 '+secCurta(it.categoria);
+  document.getElementById('pk-q').placeholder='🔍 Buscar item pelo nome ou número...';
   document.getElementById('pk-q').value='';
   pkFiltrar();openModal('modal-pick-item');
   setTimeout(()=>document.getElementById('pk-q').focus(),60);
 }
 function pkFiltrar(){
   if(!_pick)return;
+  const cat=_pick.modo==='cat';
   const q=normTxt(document.getElementById('pk-q').value).trim();
   const vis=_pick.lista.map((m,k)=>({m,k})).filter(x=>!q||normTxt(x.m.rotulo+' '+(x.m.num||'')).includes(q));
   _pick.vis=vis;
-  document.getElementById('pk-count').textContent=`${vis.length} de ${_pick.lista.length} itens`+(_pick.atual?' · item atual destacado':'');
-  document.getElementById('pk-list').innerHTML=vis.length?vis.map(({m,k})=>`<div class="pk-it ${m.rotulo===_pick.atual?'sel':''}" onclick="escolherItemLic(${k})">
-      <div><div class="pk-nm">${m.rotulo===_pick.atual?'✓ ':''}${catEsc(m.rotulo)}</div><div class="pk-sub">${m.num!=null&&m.num!==''?`<span>#${catEsc(m.num)}</span>`:''}${m.unidade?`<span class="pk-tag">${catEsc(m.unidade)}</span>`:''}</div></div>
-      <div class="pk-pr">${brMoney(m.unit)}</div></div>`).join(''):'<div style="color:var(--muted);padding:18px;text-align:center">Nenhum item encontrado</div>';
+  document.getElementById('pk-count').textContent=`${vis.length} de ${_pick.lista.length} ${cat?'categorias':'itens'}`+(_pick.atual?(cat?' · categoria atual destacada':' · item atual destacado'):'');
+  document.getElementById('pk-list').innerHTML=vis.length?vis.map(({m,k})=>{
+    const sel=cat?m.valor===_pick.atual:m.rotulo===_pick.atual;
+    const sub=cat?`<span class="pk-tag">${m.n?m.n+' itens da licitação':'texto livre'}</span>`:`${m.num!=null&&m.num!==''?`<span>#${catEsc(m.num)}</span>`:''}${m.unidade?`<span class="pk-tag">${catEsc(m.unidade)}</span>`:''}`;
+    return`<div class="pk-it ${sel?'sel':''}" onclick="pkEscolher(${k})">
+      <div><div class="pk-nm">${sel?'✓ ':''}${catEsc(m.rotulo)}</div><div class="pk-sub">${sub}</div></div>
+      ${cat?'':`<div class="pk-pr">${brMoney(m.unit)}</div>`}</div>`;}).join(''):'<div style="color:var(--muted);padding:18px;text-align:center">Nada encontrado</div>';
 }
 function pkTecla(e){
   if(e.key==='Escape'){e.stopPropagation();closeModal('modal-pick-item');}
-  else if(e.key==='Enter'&&_pick&&_pick.vis&&_pick.vis.length){e.preventDefault();escolherItemLic(_pick.vis[0].k);}
+  else if(e.key==='Enter'&&_pick&&_pick.vis&&_pick.vis.length){e.preventDefault();pkEscolher(_pick.vis[0].k);}
 }
 function escolherItemLic(k){
   if(!_pick)return;const m=_pick.lista[k];if(!m)return;
