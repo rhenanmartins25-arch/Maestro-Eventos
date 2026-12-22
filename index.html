@@ -2698,7 +2698,7 @@ async function enviarPropostaDrive(os,tipo,doc){
       const b64=doc.output('datauristring').split('base64,')[1];
       await fetch(DRIVE_PROPOSTAS.url,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},
         body:JSON.stringify({token:DRIVE_PROPOSTAS.token,nome:nomeArquivoProposta(os,tipo),pdf:b64})});
-      return {ok:true,nome:nomeArquivoProposta(os,tipo)+' (envio sem confirmação — confira a pasta)'};
+      return {ok:false,erro:'o Google não confirmou o recebimento. Confira a pasta Eventos; se o arquivo não estiver lá, o acesso da implantação do script está restrito (veja Implantar > Gerenciar implantações: Quem pode acessar = Qualquer pessoa).'};
     }catch(e2){return {ok:false,erro:String(e2&&e2.message||e2)};}
   }
 }
