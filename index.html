@@ -2691,7 +2691,16 @@ async function enviarPropostaDrive(os,tipo,doc){
     const j=await resp.json();
     if(!j.ok)return {ok:false,erro:j.erro||'erro desconhecido'};
     return {ok:true,nome:j.nome,url:j.url};
-  }catch(e){return {ok:false,erro:String(e&&e.message||e)};}
+  }catch(e){
+    // O navegador pode bloquear a LEITURA da resposta (CORS/redirecionamento do Google), mesmo com o envio funcionando.
+    // Reenvia em modo "no-cors" (resposta opaca): o arquivo é gravado, só não dá para confirmar por aqui.
+    try{
+      const b64=doc.output('datauristring').split('base64,')[1];
+      await fetch(DRIVE_PROPOSTAS.url,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},
+        body:JSON.stringify({token:DRIVE_PROPOSTAS.token,nome:nomeArquivoProposta(os,tipo),pdf:b64})});
+      return {ok:true,nome:nomeArquivoProposta(os,tipo)+' (envio sem confirmação — confira a pasta)'};
+    }catch(e2){return {ok:false,erro:String(e2&&e2.message||e2)};}
+  }
 }
 const PROPOSTA_COND={validade:'30 dias',entrega:'a combinar',pagamento:'à vista'};
 
