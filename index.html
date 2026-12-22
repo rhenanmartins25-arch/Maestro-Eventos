@@ -243,11 +243,13 @@ select option{background:var(--surface2)}
 @media(max-width:1024px){.stats-row{grid-template-columns:repeat(2,1fr)}.forn-grid{grid-template-columns:repeat(2,1fr)}.analise-panel{grid-template-columns:1fr}}
 @media(max-width:768px){.sidebar{display:none}.detail-grid{grid-template-columns:1fr}.form-row{grid-template-columns:1fr}.form-row3{grid-template-columns:1fr}}
 
-.cad-pick{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:260px;cursor:pointer;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:12px;transition:.15s}
+.cad-pick{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:220px;max-width:340px;cursor:pointer;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:12px;transition:.15s}
 .cad-pick:hover{border-color:var(--accent);background:rgba(99,102,241,.08)}
 .cad-pick .ph{color:var(--muted)}
 .cad-pick>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.cad-pick.cat{min-width:210px;max-width:240px}
+.cad-pick.cat{min-width:190px;max-width:210px}
+#cad-itens-section td,#cad-itens-section th{padding-left:8px;padding-right:8px}
+#cad-itens-body td:nth-child(6){white-space:nowrap;min-width:96px}
 .cad-pick .cad-caret{color:var(--accent);font-size:11px;flex:none}
 .pk-search{width:100%;padding:10px 14px;font-size:14px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:10px;outline:none}
 .pk-search:focus{border-color:var(--accent)}
@@ -280,7 +282,7 @@ select option{background:var(--surface2)}
   <aside class="sidebar">
     <div class="logo">
       <h1>🎪 Maestro Eventos</h1>
-      <span>Sistema Operacional v2.1</span>
+      <span>Sistema Operacional v2.1 · build 36</span>
     </div>
     <nav class="nav">
       <div class="nav-section">Principal</div>
@@ -594,6 +596,7 @@ select option{background:var(--surface2)}
           <thead id="cad-itens-head"><tr><th>Categoria</th><th>Item / Descrição</th><th>Qtd</th><th>Diária</th><th>Unitário (R$)</th><th>Total</th><th></th></tr></thead>
           <tbody id="cad-itens-body"></tbody>
         </table></div>
+        <div id="cad-total-bar" style="display:flex;justify-content:flex-end;align-items:center;gap:14px;margin-top:10px;padding:10px 14px;background:rgba(99,102,241,.10);border:1px solid var(--border);border-radius:8px;font-size:13px"></div>
         <div id="cad-itens-note" style="font-size:11px;color:var(--muted);margin-top:8px;font-style:italic">* Estes itens serão usados na Proposta Inicial. Após gerar a proposta, as OCs podem ser criadas normalmente.</div>
       </div>
       <div class="detail-card" id="oc-section">
@@ -922,7 +925,7 @@ const PERMISSOES={
   acoes:{
     criarOS:[ADM,PROD], editarCad:[ADM,PROD], gerarProposta:[ADM,PROD,COMP,FIN], anexarProposta:[ADM,PROD],
     criarOC:[ADM,COMP], editarForn:[ADM,COMP], editarLic:[ADM], voltarOS:[ADM,PROD,COMP], excluirOS:[ADM], vincularForn:[ADM,COMP], gerarNF:[ADM,PROD,COMP,FIN],
-    verLucro:[ADM,FIN], gerenciarUsuarios:[ADM]
+    gerenciarUsuarios:[ADM]
   },
   // Em quais etapas do Kanban cada perfil pode MEXER (editar, avançar, voltar). Nas demais, só consulta.
   // 'FINALIZADO' (NF emitida) fica na mesma coluna "Finalizado" do Kanban.
@@ -1025,7 +1028,7 @@ new MutationObserver(()=>{cancelAnimationFrame(_permRaf);_permRaf=requestAnimati
 
 function aplicarPermissoesDetalhe(os){
   const lucro=document.getElementById('detail-lucro');
-  if(lucro&&!can('verLucro'))lucro.style.display='none';
+  if(lucro)lucro.style.display='block';   // Análise de Lucro: todos os perfis
   const pode=podeEtapa(os);
   if(!can('editarCad')||!pode){
     document.querySelectorAll('#cad-itens-section input,#cad-itens-section select').forEach(e=>e.disabled=true);
@@ -1329,9 +1332,16 @@ function calcAnaliseOS(os){
   const resultado=receita-custo-imposto;
   return{itens,receita,custo,imposto,resultado,ideal:custo>0?custo/0.6:0,propostaOS:os.proposta||0};
 }
+function atualizarTotalCad(os){
+  const bar=document.getElementById('cad-total-bar');if(!bar||!os)return;
+  const its=os.cad_itens||[];
+  const tot=its.reduce((a,i)=>a+cadTotal(i),0);
+  bar.innerHTML=`<span style="color:var(--muted)">${its.length} ${its.length===1?'item':'itens'}</span><span>Σ Total dos itens:</span><strong style="font-size:16px;color:var(--accent)">${brMoney(tot)}</strong>`;
+  bar.style.display=its.length?'flex':'none';
+}
 function renderLucroDetalhe(os){
+  atualizarTotalCad(os);
   const el=document.getElementById('detail-lucro');if(!el||!os)return;
-  if(!can('verLucro')){el.style.display='none';return;}
   const a=calcAnaliseOS(os);
   const pct=a.receita>0?((a.resultado/a.receita)*100).toFixed(1):null;
   el.style.display='block';
