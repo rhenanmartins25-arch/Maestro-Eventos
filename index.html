@@ -493,6 +493,10 @@ select option{background:var(--surface2)}
         <div class="table-wrap" style="margin-bottom:20px"><table>
           <thead><tr><th>OS</th><th>Cliente</th><th>Evento</th><th>Faturado</th><th>Custo</th><th>Resultado</th><th>Margem bruta</th></tr></thead>
           <tbody id="fin-faturado"></tbody></table></div>
+        <div class="section-header"><h2>💸 Pagamentos a fornecedores <span style="font-size:11px;color:var(--muted);font-weight:400">— OCs enviadas pelo Comprador</span></h2></div>
+        <div class="table-wrap" style="margin-bottom:20px"><table>
+          <thead><tr><th>OS</th><th>Fornecedor</th><th>Valor</th><th>Forma</th><th>Data do pagamento</th><th>Dados de pagamento</th><th>NF</th></tr></thead>
+          <tbody id="fin-pagamentos"></tbody></table></div>
         <div class="section-header"><h2>🏢 Compras por fornecedor</h2></div>
         <div class="table-wrap"><table>
           <thead><tr><th>Fornecedor</th><th>OCs</th><th>Confirmadas</th><th>Pendentes</th><th>Total</th></tr></thead>
@@ -601,7 +605,7 @@ select option{background:var(--surface2)}
       </div>
       <div class="detail-card" id="oc-section">
         <h3>Ordens de Compra Vinculadas</h3>
-        <table style="width:100%"><thead><tr><th>Categoria</th><th>Itens</th><th>Fornecedor</th><th>Qtd</th><th>Unit.</th><th>Total</th><th>Ata</th><th>% Lucro</th><th>Status</th></tr></thead><tbody id="detail-oc"></tbody></table>
+        <table style="width:100%"><thead><tr><th>Categoria</th><th>Itens</th><th>Fornecedor</th><th>Qtd</th><th>Unit.</th><th>Total</th><th>Ata</th><th>% Lucro</th><th>Status</th><th>Financeiro</th></tr></thead><tbody id="detail-oc"></tbody></table>
       </div>
     </div>
     <div class="modal-footer" id="detail-actions"></div>
@@ -861,6 +865,24 @@ select option{background:var(--surface2)}
   </div>
 </div>
 
+<!-- Enviar OC para o Financeiro -->
+<div class="modal-bg" id="modal-oc-fin">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-header"><span class="modal-title">💸 Enviar Ordem de Compra ao Financeiro</span><button class="modal-close" onclick="closeModal('modal-oc-fin')">✕</button></div>
+    <div class="modal-body">
+      <div id="ocfin-resumo" style="background:var(--surface2,rgba(255,255,255,.04));border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:14px;font-size:12px;line-height:1.7"></div>
+      <div class="form-row">
+        <div class="form-group"><label>Forma de pagamento *</label><select id="ocfin-forma"><option value="">Selecione…</option><option value="PIX">PIX</option><option value="CARTAO">Cartão</option><option value="BOLETO">Boleto</option><option value="TRANSFERENCIA">Transferência</option></select></div>
+        <div class="form-group"><label>Data do pagamento *</label><input id="ocfin-data" type="date"></div>
+      </div>
+      <div id="ocfin-dados" style="font-size:12px;color:var(--muted);margin:-4px 0 12px"></div>
+      <div class="form-group"><label>Nota Fiscal (PDF) *</label><input id="ocfin-nf" type="file" accept=".pdf,application/pdf"></div>
+      <div style="font-size:11px;color:var(--muted)">A NF é salva no Drive, na pasta <b>Nota Fiscal</b> da OS.</div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-oc-fin')">Cancelar</button><button class="btn btn-primary" id="ocfin-btn" onclick="enviarOCFin()">Enviar ao Financeiro</button></div>
+  </div>
+</div>
+
 <div class="toast" id="toast"><span id="toast-msg"></span></div>
 
 <script>
@@ -901,7 +923,8 @@ const toOS=r=>({id:r.id,numero:r.numero,titulo:r.titulo,data:r.data,data_fim:r.d
   produtor:r.produtor||'',comprador:r.comprador||'',proposta:num(r.proposta),status:r.status,descricao:r.descricao||'',
   proposta_aceita:r.proposta_aceita||undefined,logs:Array.isArray(r.logs)?r.logs:[],cad_itens:Array.isArray(r.cad_itens)?r.cad_itens:[]});
 const toOC=r=>({id:r.id,os_id:r.os_id,fornecedor:r.fornecedor||'—',categoria:r.categoria,descricao:r.descricao||'',qtd:num(r.qtd),
-  valor_unit:num(r.valor_unit),valor:num(r.valor),valor_ata:num(r.valor_ata),status:r.status});
+  valor_unit:num(r.valor_unit),valor:num(r.valor),valor_ata:num(r.valor_ata),status:r.status,
+  forma_pagamento:r.forma_pagamento||'',data_pagamento:r.data_pagamento||'',nf_arquivo:r.nf_arquivo||'',nf_url:r.nf_url||'',enviada_fin_em:r.enviada_fin_em||''});
 const toForn=r=>({id:r.id,razao:r.razao,cnpj:r.cnpj||'',categoria:r.categoria||'',contato:r.contato||'',telefone:r.telefone||'',
   email:r.email||'',forma_pagamento:r.forma_pagamento||'',banco:r.banco||'',agencia:r.agencia||'',conta:r.conta||'',pix:r.pix||'',itens:Array.isArray(r.itens)?r.itens:[]});
 // Licitação agrupa por SEÇÃO da planilha. Remove linhas vazias antigas e completa a seção dos itens salvos antes desta versão.
@@ -936,7 +959,7 @@ const PERMISSOES={
   },
   acoes:{
     criarOS:[ADM,PROD], editarCad:[ADM,PROD], gerarProposta:[ADM,PROD,COMP,FIN], anexarProposta:[ADM,PROD],
-    criarOC:[ADM,COMP], editarForn:[ADM,COMP], editarLic:[ADM], voltarOS:[ADM,PROD,COMP], excluirOS:[ADM], vincularForn:[ADM,COMP], gerarNF:[ADM,PROD,COMP,FIN],
+    criarOC:[ADM,COMP], enviarFin:[ADM,COMP], editarForn:[ADM,COMP], editarLic:[ADM], voltarOS:[ADM,PROD,COMP], excluirOS:[ADM], vincularForn:[ADM,COMP], gerarNF:[ADM,PROD,COMP,FIN],
     gerenciarUsuarios:[ADM]
   },
   // Em quais etapas do Kanban cada perfil pode MEXER (editar, avançar, voltar). Nas demais, só consulta.
@@ -949,7 +972,7 @@ const PERMISSOES={
   }
 };
 const PERM_ONCLICK=[
-  ['openNovaOS(','criarOS'],['openNovaOC(','criarOC'],['confirmarOC(','criarOC'],
+  ['openNovaOS(','criarOS'],['openNovaOC(','criarOC'],['confirmarOC(','criarOC'],['abrirEnvioFin(','enviarFin'],['enviarOCFin(','enviarFin'],
   ['openNovoForn(','editarForn'],['editarForn(','editarForn'],
   ['openNovaLic(','editarLic'],['editarLicInfo(','editarLic'],['renomearSecao(','editarLic'],['editarItemLic(','editarLic'],['aplicarRegraRH(','editarLic'],['excluirItemLic(','editarLic'],['excluirLic(','editarLic'],["excel-upload')",'editarLic'],["excel-upload-modal')",'editarLic'],
   ['addCadItem(','editarCad'],['removeCadItem(','editarCad'],
@@ -1229,12 +1252,22 @@ function renderFinanceiro(){
   document.getElementById('fin-faturado').innerHTML=faturado.length===0?vazio(7,'Nenhuma NF emitida no período.')
     :faturado.sort(ord).map(x=>`<tr>${celOS(x)}<td>${brMoney(x.proposta)}</td><td>${brMoney(x.custo)}</td><td>${brMoney(x.resultado)}</td><td>${pct(x)}</td></tr>`).join('');
 
+  // pagamentos enviados pelo comprador
+  const pags=state.ordens_compra.filter(oc=>oc.status==='ENVIADA_FIN'&&state.ordens.some(o=>o.id===oc.os_id&&(!ini||(o.data>=ini&&o.data<=fim))))
+    .sort((a,b)=>(a.data_pagamento||'').localeCompare(b.data_pagamento||''));
+  document.getElementById('fin-pagamentos').innerHTML=pags.length===0?vazio(7,'Nenhuma OC enviada ao Financeiro.')
+    :pags.map(oc=>{const o=state.ordens.find(x=>x.id===oc.os_id);
+      return`<tr><td><a style="color:var(--accent);cursor:pointer;font-weight:600" onclick="openDetail(${o.id})">${o.numero}</a><div style="font-size:11px;color:var(--muted)">${catEsc(o.titulo)}</div></td>
+      <td>${catEsc(oc.fornecedor)}</td><td><b>${brMoney(oc.valor)}</b></td><td>${FORMA_PAG_LABEL[oc.forma_pagamento]||oc.forma_pagamento||'—'}</td><td>${fmtDate(oc.data_pagamento)}</td>
+      <td style="font-size:11px;color:var(--muted)">${dadosPagForn(oc)||'—'}</td>
+      <td>${oc.nf_url?`<a href="${attrEsc(oc.nf_url)}" target="_blank" rel="noopener" style="color:var(--accent)">📎 ${catEsc(oc.nf_arquivo||'NF')}</a>`:(oc.nf_arquivo?catEsc(oc.nf_arquivo):'—')}</td></tr>`;}).join('');
+
   // compras por fornecedor (OCs das OS do período)
   const idsOS=new Set(lista.map(x=>x.os.id));
   const forn={};
   state.ordens_compra.filter(oc=>idsOS.has(oc.os_id)).forEach(oc=>{
     const f=(forn[oc.fornecedor]=forn[oc.fornecedor]||{n:0,conf:0,pend:0});
-    f.n++;if(oc.status==='CONFIRMADA')f.conf+=oc.valor;else f.pend+=oc.valor;});
+    f.n++;if(oc.status==='CONFIRMADA'||oc.status==='ENVIADA_FIN')f.conf+=oc.valor;else f.pend+=oc.valor;});
   const fl=Object.entries(forn).sort((a,b)=>(b[1].conf+b[1].pend)-(a[1].conf+a[1].pend));
   document.getElementById('fin-fornecedores').innerHTML=fl.length===0?vazio(5,'Sem ordens de compra no período.')
     :fl.map(([n,f])=>`<tr><td><b>${n}</b></td><td>${f.n}</td><td>${brMoney(f.conf)}</td><td>${brMoney(f.pend)}</td><td><b>${brMoney(f.conf+f.pend)}</b></td></tr>`).join('');
@@ -1330,7 +1363,7 @@ function diasBadge(os){
 }
 
 function calcLucroOC(oc){if(!oc.valor_ata||oc.valor_ata<=0)return null;return((oc.valor_ata-oc.valor)/oc.valor_ata*100).toFixed(1);}
-function ocStatusColor(s){if(s==='CONFIRMADA')return'var(--success)';if(s==='CANCELADA')return'var(--danger)';return'var(--warning)';}
+function ocStatusColor(s){if(s==='CONFIRMADA')return'var(--success)';if(s==='ENVIADA_FIN')return'var(--accent)';if(s==='CANCELADA')return'var(--danger)';return'var(--warning)';}
 
 function calcAnaliseOS(os){
   const its=os.cad_itens||[];
@@ -2212,7 +2245,7 @@ function openDetail(id){
 
   const ocs=state.ordens_compra.filter(oc=>oc.os_id===id);
   document.getElementById('detail-oc').innerHTML=ocs.length===0
-    ?'<tr><td colspan="9" style="color:var(--muted);font-size:12px;padding:12px">Nenhuma OC vinculada</td></tr>'
+    ?'<tr><td colspan="10" style="color:var(--muted);font-size:12px;padding:12px">Nenhuma OC vinculada</td></tr>'
     :ocs.map(oc=>{
       const pct=calcLucroOC(oc);
       return`<tr>
@@ -2224,7 +2257,10 @@ function openDetail(id){
         <td style="font-weight:600">${brMoney(oc.valor)}</td>
         <td style="color:var(--muted);font-size:11px">${oc.valor_ata?brMoney(oc.valor_ata):'—'}</td>
         <td>${pctPill(pct)}</td>
-        <td style="color:${ocStatusColor(oc.status)};font-weight:600;font-size:11px">${oc.status}</td>
+        <td style="color:${ocStatusColor(oc.status)};font-weight:600;font-size:11px">${oc.status==='ENVIADA_FIN'?'NO FINANCEIRO':oc.status}</td>
+        <td style="font-size:11px">${oc.status==='ENVIADA_FIN'
+          ?`<span style="color:var(--success);font-weight:600">✅ Enviada</span><div style="color:var(--muted)">${FORMA_PAG_LABEL[oc.forma_pagamento]||oc.forma_pagamento||''} · ${fmtDate(oc.data_pagamento)}</div>${oc.nf_url?`<a href="${attrEsc(oc.nf_url)}" target="_blank" rel="noopener" style="color:var(--accent)">📎 NF</a>`:''}`
+          :`<button class="btn btn-primary btn-sm" style="white-space:nowrap" onclick="abrirEnvioFin(${oc.id})">💸 Enviar p/ Financeiro</button>`}</td>
       </tr>`;
     }).join('');
 
@@ -2269,7 +2305,7 @@ async function enviarArquivoDrive(os,subpasta,nome,b64){
     const resp=await fetch(DRIVE_PROPOSTAS.url,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},
       body:JSON.stringify({token:DRIVE_PROPOSTAS.token,acao:'upload',pastaOS:pastaDaOS(os),subpasta,nome,pdf:b64})});
     const j=await resp.json();
-    return j.ok?{ok:true,nome:j.nome}:{ok:false,erro:j.erro||'erro desconhecido'};
+    return j.ok?{ok:true,nome:j.nome,url:j.url}:{ok:false,erro:j.erro||'erro desconhecido'};
   }catch(e){return {ok:false,erro:String(e&&e.message||e)};}
 }
 function lerArquivoBase64(file){
@@ -2983,6 +3019,68 @@ function gerarNF(id){
   closeModal('modal-os-detail');
   showToast('🧾 NF emitida e enviada ao Financeiro!','var(--success)');
   renderDashboard();renderKanban();renderOrdens();
+  if(document.getElementById('screen-financeiro').classList.contains('active'))renderFinanceiro();
+}
+
+// ── Enviar OC ao Financeiro ──
+let _ocFinId=null;
+function dadosPagForn(oc){
+  const f=state.fornecedores.find(x=>x.razao===oc.fornecedor);
+  if(!f)return '';
+  const l=[];
+  if(f.banco||f.agencia||f.conta)l.push('🏦 '+[f.banco,f.agencia&&('Ag. '+f.agencia),f.conta&&('C/C '+f.conta)].filter(Boolean).join(' · '));
+  if(f.pix)l.push('🔑 PIX: '+f.pix);
+  return l.join('<br>');
+}
+function abrirEnvioFin(id){
+  const oc=state.ordens_compra.find(o=>o.id===id);if(!oc)return;
+  const os=state.ordens.find(o=>o.id===oc.os_id);
+  if(!can('enviarFin'))return deny();
+  if(os&&!podeEtapa(os))return denyEtapa(os);
+  _ocFinId=id;
+  const f=state.fornecedores.find(x=>x.razao===oc.fornecedor);
+  document.getElementById('ocfin-resumo').innerHTML=`<b>${os?.numero||''}</b> — ${catEsc(os?.titulo||'')}<br>Fornecedor: <b>${catEsc(oc.fornecedor)}</b><br>Valor da OC: <b style="color:var(--accent)">${brMoney(oc.valor)}</b>`;
+  document.getElementById('ocfin-forma').value=(f&&f.forma_pagamento)||oc.forma_pagamento||'';
+  document.getElementById('ocfin-data').value=oc.data_pagamento||'';
+  document.getElementById('ocfin-nf').value='';
+  const d=dadosPagForn(oc);
+  document.getElementById('ocfin-dados').innerHTML=d?('Dados do fornecedor:<br>'+d):'Fornecedor sem dados bancários cadastrados.';
+  document.getElementById('ocfin-btn').disabled=false;
+  openModal('modal-oc-fin');
+}
+async function enviarOCFin(){
+  const oc=state.ordens_compra.find(o=>o.id===_ocFinId);if(!oc)return;
+  const os=state.ordens.find(o=>o.id===oc.os_id);
+  if(!can('enviarFin'))return deny();
+  const forma=document.getElementById('ocfin-forma').value;
+  const data=document.getElementById('ocfin-data').value;
+  const nf=document.getElementById('ocfin-nf').files[0];
+  if(!forma){showToast('⚠️ Selecione a forma de pagamento.','var(--warning)');return;}
+  if(!data){showToast('⚠️ Informe a data do pagamento.','var(--warning)');return;}
+  if(!nf){showToast('⚠️ Anexe a Nota Fiscal (PDF).','var(--warning)');return;}
+  if(!/\.pdf$/i.test(nf.name)&&nf.type!=='application/pdf'){showToast('⚠️ A Nota Fiscal deve ser um PDF.','var(--warning)');return;}
+  const btn=document.getElementById('ocfin-btn');btn.disabled=true;
+  showToast('☁️ Enviando a Nota Fiscal para o Drive...','var(--info)');
+  const base=nf.name.replace(/\.pdf$/i,'');
+  const r=await enviarArquivoDrive(os,'Nota Fiscal',`NF - ${oc.fornecedor} - ${base}`,await lerArquivoBase64(nf));
+  if(!r.ok&&!r.naoConfigurado){btn.disabled=false;showToast('⚠️ Não foi possível salvar a NF no Drive: '+r.erro+' — nada foi enviado ao Financeiro.','var(--danger)');return;}
+  const patch={status:'ENVIADA_FIN',forma_pagamento:forma,data_pagamento:data,nf_arquivo:nf.name,nf_url:r.url||'',enviada_fin_em:new Date().toISOString()};
+  let ok=await dbUpdate('ordens_compra',oc.id,patch,'enviar OC ao financeiro');
+  let semCol=false;
+  if(!ok&&/forma_pagamento|data_pagamento|nf_arquivo|nf_url|enviada_fin_em/.test((_lastDbErr&&_lastDbErr.message)||'')){
+    semCol=true;ok=await dbUpdate('ordens_compra',oc.id,{status:'ENVIADA_FIN'},'enviar OC ao financeiro');
+  }
+  if(!ok){btn.disabled=false;return;}
+  Object.assign(oc,patch);
+  if(os){
+    os.logs.push({acao:`OC de ${oc.fornecedor} enviada ao Financeiro (${FORMA_PAG_LABEL[forma]||forma}, pgto ${fmtDate(data)}, NF ${nf.name}${r.ok?' – Drive':''})`,user:usuarioNome(),dt:nowDt()});
+    dbUpdate('ordens_servico',os.id,{logs:os.logs},'log envio financeiro');
+  }
+  closeModal('modal-oc-fin');
+  if(semCol)showToast('⚠️ Enviada, mas forma/data/NF NÃO foram gravadas no banco. Rode o maestro_schema_v5.sql no Supabase.','var(--warning)');
+  else showToast(r.ok?'✅ OC enviada ao Financeiro e NF salva no Drive!':'✅ OC enviada ao Financeiro (NF não salva no Drive: não configurado).','var(--success)');
+  if(os)openDetail(os.id);
+  renderCompras();
   if(document.getElementById('screen-financeiro').classList.contains('active'))renderFinanceiro();
 }
 
