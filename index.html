@@ -2240,17 +2240,36 @@ function openDetail(id){
   openModal('modal-os-detail');
 }
 
+// Envia um arquivo (base64) para uma subpasta da pasta da OS no Drive
+async function enviarArquivoDrive(os,subpasta,nome,b64){
+  if(!DRIVE_PROPOSTAS.url)return {ok:false,naoConfigurado:true};
+  try{
+    const resp=await fetch(DRIVE_PROPOSTAS.url,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({token:DRIVE_PROPOSTAS.token,acao:'upload',pastaOS:pastaDaOS(os),subpasta,nome,pdf:b64})});
+    const j=await resp.json();
+    return j.ok?{ok:true,nome:j.nome}:{ok:false,erro:j.erro||'erro desconhecido'};
+  }catch(e){return {ok:false,erro:String(e&&e.message||e)};}
+}
+function lerArquivoBase64(file){
+  return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split('base64,')[1]);r.onerror=()=>rej(r.error);r.readAsDataURL(file);});
+}
 function anexarPropostaAceita(id){
   const os=state.ordens.find(o=>o.id===id);if(!os)return;
   if(!podeEtapa(os))return denyEtapa(os);
-  // Simular upload: input file
-  const inp=document.createElement('input');inp.type='file';inp.accept='.pdf,.png,.jpg,.eml,.msg';
-  inp.onchange=function(){
-    if(!inp.files[0])return;
-    os.proposta_aceita=inp.files[0].name;
-    os.logs.push({acao:'Proposta Aceita anexada: '+inp.files[0].name,user:usuarioNome(),dt:nowDt()});
+  const inp=document.createElement('input');inp.type='file';inp.accept='.pdf,application/pdf';
+  inp.onchange=async function(){
+    const f=inp.files[0];if(!f)return;
+    if(!/\.pdf$/i.test(f.name)&&f.type!=='application/pdf'){showToast('⚠️ Anexe a proposta aceita em PDF.','var(--warning)');return;}
+    const base=f.name.replace(/\.pdf$/i,'');
+    os.proposta_aceita=f.name;
+    let sufixo='';
+    showToast('☁️ Enviando proposta aceita para o Drive...','var(--info)');
+    const r=await enviarArquivoDrive(os,'Proposta Inicial','Proposta Aceita - '+base,await lerArquivoBase64(f));
+    if(r.ok){showToast('☁️ Proposta aceita salva no Drive (Proposta Inicial): '+r.nome,'var(--success)');sufixo=' (Drive)';}
+    else if(r.naoConfigurado){showToast('📎 Anexada, mas a pasta do Drive não está configurada.','var(--warning)');}
+    else{showToast('⚠️ Anexada no sistema, mas não foi possível salvar no Drive: '+r.erro,'var(--danger)');sufixo=' (falha no Drive)';}
+    os.logs.push({acao:'Proposta Aceita anexada: '+f.name+sufixo,user:usuarioNome(),dt:nowDt()});
     dbUpdate('ordens_servico',os.id,{proposta_aceita:os.proposta_aceita,logs:os.logs},'anexar proposta');
-    showToast('📎 Proposta aceita anexada: '+inp.files[0].name,'var(--success)');
     openDetail(id); // reabrir para atualizar
   };
   inp.click();
