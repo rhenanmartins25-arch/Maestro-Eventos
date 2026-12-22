@@ -2142,6 +2142,7 @@ async function salvarOS(){
   renderDashboard();
   renderKanban();
   renderOrdens();
+  criarPastasDrive(state.ordens[state.ordens.length-1]);
 }
 
 // ── Detalhe OS ──
@@ -2681,13 +2682,25 @@ const DRIVE_PROPOSTAS={
   token:'AdmMaestro123!@',   // mesma senha definida dentro do script
   pasta:'https://drive.google.com/drive/folders/12UdJDGr8SibBnoFDZajtAy1i-JPFvX66'
 };
+const pastaDaOS=os=>`${os.numero} - ${os.titulo||''}`.trim();
+// Cria a pasta da OS (e as subpastas padrão) dentro de "Eventos" no Drive. Não bloqueia a criação da OS.
+async function criarPastasDrive(os){
+  if(!DRIVE_PROPOSTAS.url)return;
+  try{
+    const resp=await fetch(DRIVE_PROPOSTAS.url,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({token:DRIVE_PROPOSTAS.token,acao:'criarPastas',pastaOS:pastaDaOS(os)})});
+    const j=await resp.json();
+    if(j.ok)showToast('📁 Pasta do evento criada no Drive','var(--success)');
+    else showToast('⚠️ OS criada, mas a pasta no Drive falhou: '+(j.erro||'erro'),'var(--warning)');
+  }catch(e){showToast('⚠️ OS criada, mas não foi possível criar a pasta no Drive ('+(e&&e.message||e)+')','var(--warning)');}
+}
 const nomeArquivoProposta=(os,tipo)=>`${os.numero} - ${os.titulo||''}${tipo==='final'?' (Final)':''}`.trim();
 async function enviarPropostaDrive(os,tipo,doc){
   if(!DRIVE_PROPOSTAS.url)return {ok:false,naoConfigurado:true};
   try{
     const b64=doc.output('datauristring').split('base64,')[1];
     const resp=await fetch(DRIVE_PROPOSTAS.url,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body:JSON.stringify({token:DRIVE_PROPOSTAS.token,nome:nomeArquivoProposta(os,tipo),pdf:b64})});
+      body:JSON.stringify({token:DRIVE_PROPOSTAS.token,acao:'upload',pastaOS:pastaDaOS(os),subpasta:tipo==='final'?'Proposta Final':'Proposta Inicial',nome:nomeArquivoProposta(os,tipo),pdf:b64})});
     const j=await resp.json();
     if(!j.ok)return {ok:false,erro:j.erro||'erro desconhecido'};
     return {ok:true,nome:j.nome,url:j.url};
@@ -2697,7 +2710,7 @@ async function enviarPropostaDrive(os,tipo,doc){
     try{
       const b64=doc.output('datauristring').split('base64,')[1];
       await fetch(DRIVE_PROPOSTAS.url,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},
-        body:JSON.stringify({token:DRIVE_PROPOSTAS.token,nome:nomeArquivoProposta(os,tipo),pdf:b64})});
+        body:JSON.stringify({token:DRIVE_PROPOSTAS.token,acao:'upload',pastaOS:pastaDaOS(os),subpasta:tipo==='final'?'Proposta Final':'Proposta Inicial',nome:nomeArquivoProposta(os,tipo),pdf:b64})});
       return {ok:false,erro:'o Google não confirmou o recebimento. Confira a pasta Eventos; se o arquivo não estiver lá, o acesso da implantação do script está restrito (veja Implantar > Gerenciar implantações: Quem pode acessar = Qualquer pessoa).'};
     }catch(e2){return {ok:false,erro:String(e2&&e2.message||e2)};}
   }
