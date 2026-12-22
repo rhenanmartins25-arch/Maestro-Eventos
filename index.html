@@ -675,6 +675,18 @@ select option{background:var(--surface2)}
       </div>
       <div class="form-group"><label>E-mail</label><input id="fn-email" type="email" placeholder="contato@empresa.com"></div>
       <div style="border-top:1px solid var(--border);padding-top:14px;margin-top:4px">
+        <label style="margin:0 0 10px;display:block;font-size:13px;color:var(--text)">💳 Pagamento</label>
+        <div class="form-row">
+          <div class="form-group"><label>Forma de pagamento</label><select id="fn-formapag"><option value="">— Não informado —</option><option value="PIX">PIX</option><option value="CARTAO">Cartão</option><option value="BOLETO">Boleto</option><option value="TRANSFERENCIA">Transferência</option></select></div>
+          <div class="form-group"><label>Banco</label><input id="fn-banco" type="text" placeholder="Ex.: Banco do Brasil (001)"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>Agência</label><input id="fn-agencia" type="text" placeholder="0000-0"></div>
+          <div class="form-group"><label>Conta</label><input id="fn-conta" type="text" placeholder="00000-0"></div>
+        </div>
+        <div class="form-group"><label>Chave PIX</label><input id="fn-pix" type="text" placeholder="CNPJ, e-mail, telefone ou chave aleatória"></div>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:14px;margin-top:4px">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
           <label style="margin:0;font-size:13px;color:var(--text)">Itens / Serviços do Fornecedor</label>
           <button class="btn btn-ghost btn-sm" onclick="addFornItem()">＋ Adicionar Item</button>
@@ -891,7 +903,7 @@ const toOS=r=>({id:r.id,numero:r.numero,titulo:r.titulo,data:r.data,data_fim:r.d
 const toOC=r=>({id:r.id,os_id:r.os_id,fornecedor:r.fornecedor||'—',categoria:r.categoria,descricao:r.descricao||'',qtd:num(r.qtd),
   valor_unit:num(r.valor_unit),valor:num(r.valor),valor_ata:num(r.valor_ata),status:r.status});
 const toForn=r=>({id:r.id,razao:r.razao,cnpj:r.cnpj||'',categoria:r.categoria||'',contato:r.contato||'',telefone:r.telefone||'',
-  email:r.email||'',itens:Array.isArray(r.itens)?r.itens:[]});
+  email:r.email||'',forma_pagamento:r.forma_pagamento||'',banco:r.banco||'',agencia:r.agencia||'',conta:r.conta||'',pix:r.pix||'',itens:Array.isArray(r.itens)?r.itens:[]});
 // Licitação agrupa por SEÇÃO da planilha. Remove linhas vazias antigas e completa a seção dos itens salvos antes desta versão.
 function migrarGastosAdm(l){
   let mudou=false;
@@ -1555,6 +1567,15 @@ function renderCompras(){
 // ══════════════════════════
 //  RENDER: FORNECEDORES
 // ══════════════════════════
+const FORMA_PAG_LABEL={PIX:'PIX',CARTAO:'Cartão',BOLETO:'Boleto',TRANSFERENCIA:'Transferência'};
+function pagInfoHtml(f){
+  const l=[];
+  if(f.forma_pagamento)l.push(`💳 ${FORMA_PAG_LABEL[f.forma_pagamento]||f.forma_pagamento}`);
+  const bc=[f.banco,f.agencia&&('Ag. '+f.agencia),f.conta&&('C/C '+f.conta)].filter(Boolean).join(' · ');
+  if(bc)l.push(`🏦 ${bc}`);
+  if(f.pix)l.push(`🔑 PIX: ${f.pix}`);
+  return l.map(x=>`<div class="forn-info">${x.replace(/</g,'&lt;')}</div>`).join('');
+}
 function renderFornecedores(){
   const q=(document.getElementById('forn-search')?.value||'').toLowerCase();
   const lista=q?state.fornecedores.filter(f=>f.razao.toLowerCase().includes(q)||f.categoria.toLowerCase().includes(q)||(f.contato||'').toLowerCase().includes(q)):state.fornecedores;
@@ -1569,6 +1590,7 @@ function renderFornecedores(){
         <div class="forn-info">👤 ${f.contato||'—'}</div>
         <div class="forn-info">📞 ${f.telefone||'—'}</div>
         <div class="forn-info">✉️ ${f.email||'—'}</div>
+        ${pagInfoHtml(f)}
         ${itensHtml?`<div class="itens-list">${itensHtml}</div>`:''}
         <div style="margin-top:10px"><button class="btn btn-ghost btn-sm" onclick="editarForn(${f.id})">✏️ Editar</button></div>
       </div>`;
@@ -3039,7 +3061,8 @@ function confirmarOC(id){
 function openNovoForn(){
   _editFornId=null;_fornItemCount=0;
   document.getElementById('forn-modal-title').textContent='🏢 Novo Fornecedor';
-  ['fn-razao','fn-cnpj','fn-contato','fn-telefone','fn-email'].forEach(x=>document.getElementById(x).value='');
+  ['fn-razao','fn-cnpj','fn-contato','fn-telefone','fn-email','fn-banco','fn-agencia','fn-conta','fn-pix'].forEach(x=>document.getElementById(x).value='');
+  document.getElementById('fn-formapag').value='';
   document.getElementById('fn-itens-list').innerHTML='';
   openModal('modal-forn');
 }
@@ -3054,6 +3077,11 @@ function editarForn(id){
   document.getElementById('fn-contato').value=f.contato||'';
   document.getElementById('fn-telefone').value=f.telefone||'';
   document.getElementById('fn-email').value=f.email||'';
+  document.getElementById('fn-formapag').value=f.forma_pagamento||'';
+  document.getElementById('fn-banco').value=f.banco||'';
+  document.getElementById('fn-agencia').value=f.agencia||'';
+  document.getElementById('fn-conta').value=f.conta||'';
+  document.getElementById('fn-pix').value=f.pix||'';
   document.getElementById('fn-itens-list').innerHTML='';
   (f.itens||[]).forEach(it=>{_fornItemCount++;addFornItemRow(it.nome,it.custo);});
   openModal('modal-forn');
@@ -3085,17 +3113,28 @@ async function salvarForn(){
     const custo=parseFloat(document.getElementById(`fi-custo-${idx}`)?.value);
     if(nome)itens.push({nome,custo:isNaN(custo)?0:custo});
   });
-  const data={razao,cnpj,categoria:document.getElementById('fn-cat').value,contato:document.getElementById('fn-contato').value.trim(),telefone:document.getElementById('fn-telefone').value.trim(),email:document.getElementById('fn-email').value.trim(),itens};
+  const base={razao,cnpj,categoria:document.getElementById('fn-cat').value,contato:document.getElementById('fn-contato').value.trim(),telefone:document.getElementById('fn-telefone').value.trim(),email:document.getElementById('fn-email').value.trim(),itens};
+  const pag={forma_pagamento:document.getElementById('fn-formapag').value,banco:document.getElementById('fn-banco').value.trim(),agencia:document.getElementById('fn-agencia').value.trim(),conta:document.getElementById('fn-conta').value.trim(),pix:document.getElementById('fn-pix').value.trim()};
+  const COL_PAG=/forma_pagamento|banco|agencia|conta|pix/;
+  let semColPag=false;
   if(_editFornId){
     const f=state.fornecedores.find(x=>x.id===_editFornId);
-    if(f){const ok=await dbUpdate('fornecedores',f.id,data,'atualizar fornecedor');if(!ok)return;Object.assign(f,data);}
+    if(f){
+      let ok=await dbUpdate('fornecedores',f.id,{...base,...pag},'atualizar fornecedor');
+      if(!ok&&COL_PAG.test((_lastDbErr&&_lastDbErr.message)||'')){semColPag=true;ok=await dbUpdate('fornecedores',f.id,base,'atualizar fornecedor');}
+      if(!ok)return;
+      Object.assign(f,base,pag);
+    }
     showToast('✅ Fornecedor atualizado!');
   }else{
-    const savedF=await dbInsert('fornecedores',data,'criar fornecedor');
+    let savedF=await dbInsert('fornecedores',{...base,...pag},'criar fornecedor',true);
+    if(!savedF&&COL_PAG.test((_lastDbErr&&_lastDbErr.message)||'')){semColPag=true;savedF=await dbInsert('fornecedores',base,'criar fornecedor');}
+    else if(!savedF){dbErr('criar fornecedor',_lastDbErr);return;}
     if(!savedF)return;
-    state.fornecedores.push(toForn(savedF));
+    state.fornecedores.push({...toForn(savedF),...pag});
     showToast('✅ Fornecedor cadastrado!');
   }
+  if(semColPag)setTimeout(()=>showToast('⚠️ Fornecedor salvo, mas os dados de pagamento NÃO foram gravados no banco. Rode o maestro_schema_v4.sql no Supabase.','var(--warning)'),400);
   closeModal('modal-forn');renderFornecedores();
 }
 
