@@ -2659,24 +2659,231 @@ function voltarStatus(id){
   try{renderFinanceiro();}catch(e){}
 }
 
-function gerarProposta(id,tipo){
+// ══════════════════════════
+//  PROPOSTA COMERCIAL (PDF)
+// ══════════════════════════
+// >>> Dados que saem no cabeçalho da proposta. Ajuste aqui (ou me envie para eu preencher). <<<
+const EMPRESA={
+  nome:'Maestro Eventos Ltda',
+  linhas:['Endereço da empresa - Cidade/UF','CNPJ: 00.000.000/0001-00 - Tel.: (00) 0000-0000'],
+  cidade:'Brasília',
+  cor:[79,70,229],          // cor de destaque (RGB)
+  logo:null,                // opcional: imagem PNG em base64 (data:image/png;base64,...)
+  assinante:'Maestro Eventos Ltda'
+};
+const PROPOSTA_OBS=[
+  '* Caso haja consumo de alimentação e bebidas (almoço, jantar, água, café e chá), serão cobrados conforme o consumo, na prestação de contas realizada após o evento.',
+  '* Caso haja material gráfico, as artes deverão ser disponibilizadas com antecedência de 3 (três) dias úteis à data de montagem do evento.'
+];
+const PROPOSTA_COND={validade:'30 dias',entrega:'a combinar',pagamento:'à vista'};
+
+const pdfTxt=t=>String(t==null?'':t).replace(/[–—]/g,'-').replace(/[“”]/g,'"').replace(/[‘’]/g,"'").replace(/…/g,'...').replace(/→/g,'a').replace(/[^\u0000-\u00ff]/g,'');
+const brl=n=>(Number(n)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const brQtd=n=>(Number(n)||0).toLocaleString('pt-BR',{maximumFractionDigits:2});
+
+function extensoReais(v){
+  const un=['zero','um','dois','três','quatro','cinco','seis','sete','oito','nove','dez','onze','doze','treze','quatorze','quinze','dezesseis','dezessete','dezoito','dezenove'];
+  const dz=['','','vinte','trinta','quarenta','cinquenta','sessenta','setenta','oitenta','noventa'];
+  const ce=['','cento','duzentos','trezentos','quatrocentos','quinhentos','seiscentos','setecentos','oitocentos','novecentos'];
+  const ate999=n=>{
+    if(n===100)return'cem';
+    const c=Math.floor(n/100),r=n%100,p=[];
+    if(c)p.push(ce[c]);
+    if(r){if(r<20)p.push(un[r]);else{const d=Math.floor(r/10),u=r%10;p.push(dz[d]+(u?' e '+un[u]:''));}}
+    return p.join(' e ');
+  };
+  const inteiro=n=>{
+    if(n===0)return'zero';
+    const esc=[['',''],['mil','mil'],['milhão','milhões'],['bilhão','bilhões']];
+    const partes=[],vals=[];let i=0;
+    while(n>0){
+      const g=n%1000;n=Math.floor(n/1000);
+      if(g){let t=ate999(g);if(i===1)t=g===1?'mil':t+' mil';else if(i>1)t=t+' '+(g===1?esc[i][0]:esc[i][1]);partes.unshift(t);vals.unshift(g);}
+      i++;
+    }
+    let r=partes[0];
+    for(let k=1;k<partes.length;k++)r+=((k===partes.length-1&&(vals[k]<100||vals[k]%100===0))?' e ':', ')+partes[k];
+    return r;
+  };
+  const tot=Math.round((Number(v)||0)*100),reais=Math.floor(tot/100),cent=tot%100;
+  const partes=[];
+  if(reais>0)partes.push(inteiro(reais)+((reais>=1000000&&reais%1000000===0)?' de':'')+(reais===1?' real':' reais'));
+  if(cent>0)partes.push(inteiro(cent)+(cent===1?' centavo':' centavos'));
+  return partes.length?partes.join(' e '):'zero real';
+}
+
+function carregarScript(src){return new Promise((ok,err)=>{const el=document.createElement('script');el.src=src;el.onload=ok;el.onerror=()=>err(new Error('falha ao carregar '+src));document.head.appendChild(el);});}
+async function carregarPDFLibs(){
+  if(!(window.jspdf&&window.jspdf.jsPDF))await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  if(!(window.jspdf.jsPDF.API&&window.jspdf.jsPDF.API.autoTable))await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js');
+}
+// número e detalhamento do item na licitação (para a coluna Item e a descrição)
+function licInfoDoItem(os,it){
+  const l=(state.licitacoes||[]).find(x=>x.ata===os.contrato);if(!l)return{};
+  const multi=new Set(l.itens.map(i=>i.lote||'')).size>1;
+  const li=l.itens.find(i=>i.nome&&(i.nome+(multi&&i.lote?` (Lote ${loteCurto(i.lote)})`:''))===it.descricao);
+  if(!li)return{};
+  const c=achaCat(l,li);
+  return{num:li.num,det:(c&&c.detalhamento)||''};
+}
+
+async function gerarPropostaPDF(os,tipo){
+  const its=(os.cad_itens||[]).filter(i=>i.descricao||cadTotal(i)>0);
+  if(!its.length){showToast('⚠️ Cadastre ao menos um item para gerar a proposta.','var(--warning)');return false;}
+  try{await carregarPDFLibs();}catch(e){showToast('⚠️ Não foi possível carregar o gerador de PDF. Verifique a internet e tente de novo.','var(--danger)');return false;}
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({unit:'mm',format:'a4'});
+  const W=210,M=14,UW=W-2*M,COR=EMPRESA.cor,CLARA=COR.map(c=>Math.round(c+(255-c)*.82)),MEIA=COR.map(c=>Math.round(c+(255-c)*.55));
+  const TXT=[30,32,40],CINZA=[110,115,128];
+  const titulo=tipo==='final'?'PROPOSTA COMERCIAL FINAL':'PROPOSTA COMERCIAL';
+  const hoje=new Date().toLocaleDateString('pt-BR',{day:'numeric',month:'long',year:'numeric'});
+  const agora=new Date().toLocaleString('pt-BR');
+  const cabecalhoCompleto=()=>{
+    doc.setFillColor(...COR);doc.rect(0,0,W,3.2,'F');
+    if(EMPRESA.logo){try{doc.addImage(EMPRESA.logo,'PNG',M,9,22,22);}catch(e){}}
+    else{
+      doc.setFillColor(...COR);doc.roundedRect(M,9,21,21,4.5,4.5,'F');
+      doc.setFillColor(...MEIA);doc.circle(M+16.2,13.8,2.3,'F');
+      const ini=EMPRESA.nome.split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0].toUpperCase()).join('');
+      doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text(ini,M+10.5,23.6,{align:'center'});
+    }
+    doc.setTextColor(...TXT);doc.setFont('helvetica','bold');doc.setFontSize(11.5);doc.text(pdfTxt(EMPRESA.nome),M+26,15);
+    doc.setFont('helvetica','normal');doc.setFontSize(7.6);doc.setTextColor(...CINZA);
+    EMPRESA.linhas.forEach((ln,i)=>doc.text(pdfTxt(ln),M+26,20+i*4));
+  };
+  const cabecalhoCurto=()=>{
+    doc.setFillColor(...COR);doc.rect(0,0,W,3.2,'F');
+    doc.setTextColor(...TXT);doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.text(pdfTxt(titulo+'  |  '+os.numero),M,10);
+    doc.setFont('helvetica','normal');doc.setTextColor(...CINZA);doc.text(pdfTxt(EMPRESA.nome),W-M,10,{align:'right'});
+    doc.setDrawColor(...MEIA);doc.setLineWidth(.3);doc.line(M,12.5,W-M,12.5);
+  };
+  cabecalhoCompleto();
+
+  // título
+  doc.setTextColor(...TXT);doc.setFont('helvetica','bold');doc.setFontSize(14);doc.text(titulo,W/2,44,{align:'center',charSpace:2.2});
+  doc.setFillColor(...COR);doc.rect(W/2-14,47,28,1,'F');
+  doc.setFontSize(10);doc.text(pdfTxt('Número: '+os.numero),W/2,54,{align:'center'});
+  doc.setFontSize(8.8);doc.text(pdfTxt(EMPRESA.cidade+', '+hoje),W-M,62,{align:'right'});
+
+  // cliente
+  doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...TXT);
+  doc.text(pdfTxt(String(os.cliente||'').toUpperCase()),M,62);
+  // bloco do evento
+  let y=70;
+  doc.setFont('helvetica','bold');doc.setFontSize(9);
+  doc.text(pdfTxt(EMPRESA.nome.replace(/\s+(Ltda|LTDA|S\/A|ME|EPP)\.?$/,'').toUpperCase()),M,y);
+  const wNome=doc.getTextWidth(pdfTxt(EMPRESA.nome.replace(/\s+(Ltda|LTDA|S\/A|ME|EPP)\.?$/,'').toUpperCase()));
+  doc.text(' apresenta a proposta comercial para atender a:',M+wNome,y);
+  y+=3.5;
+  const linhas=[['Evento:',os.titulo||'-'],['Data:',fmtDatas(os)+(fmtHoras(os)?'   |   Horário: '+fmtHoras(os):'')],['Local:',os.local||'-']];
+  const hBox=linhas.length*5.4+5;
+  doc.setFillColor(...CLARA);doc.roundedRect(M,y,UW,hBox,1.6,1.6,'F');
+  doc.setFillColor(...COR);doc.rect(M,y,1.4,hBox,'F');
+  linhas.forEach((l,i)=>{
+    const yy=y+6+i*5.4;
+    doc.setFont('helvetica','bold');doc.setFontSize(8.8);doc.text(pdfTxt(l[0]),M+5,yy);
+    doc.setFont('helvetica','normal');doc.text(pdfTxt(l[1]),M+19,yy);
+  });
+  y+=hBox+6;
+
+  // tabela agrupada por categoria
+  const grupos=[];const gmap={};
+  its.forEach(it=>{const k=it.categoria||'OUTROS';if(!gmap[k]){gmap[k]={nome:k,itens:[]};grupos.push(gmap[k]);}gmap[k].itens.push(it);});
+  const body=[];let seq=0,total=0;
+  grupos.forEach(g=>{
+    body.push([{content:pdfTxt(secCurta(g.nome).toUpperCase()),colSpan:6,styles:{fillColor:CLARA,textColor:COR.map(c=>Math.round(c*.7)),fontStyle:'bold',fontSize:8.6,cellPadding:{top:2.2,bottom:2.2,left:2,right:2}}}]);
+    let sub=0;
+    g.itens.forEach(it=>{
+      seq++;const inf=licInfoDoItem(os,it);const t=cadTotal(it);sub+=t;total+=t;
+      body.push([{content:String(inf.num!=null&&inf.num!==''?inf.num:seq),_z:seq%2===0},
+        {content:'',_nome:pdfTxt(it.descricao||'-'),_det:pdfTxt((inf.det||'').replace(/\s+/g,' ').trim().slice(0,170)+((inf.det||'').length>170?'...':''))},
+        brQtd(it.qtd||1),brQtd(it.dias||1),brl(it.unit),brl(t)]);
+    });
+    body.push([{content:'Subtotal '+pdfTxt(secCurta(g.nome)),colSpan:5,styles:{halign:'right',fontStyle:'italic',textColor:CINZA,fontSize:7.6}},{content:brl(sub),styles:{fontStyle:'bold',textColor:CINZA,fontSize:7.8,halign:'right'}}]);
+  });
+  doc.autoTable({
+    startY:y,margin:{top:19,left:M,right:M,bottom:20},theme:'plain',rowPageBreak:'avoid',
+    head:[['Item','Descrição do Serviço\\Produto','Qtde','Diárias / Horas','Valor Unitário','Valor Total']],
+    body,
+    styles:{font:'helvetica',fontSize:8.2,cellPadding:{top:1.8,bottom:1.8,left:2,right:2},textColor:TXT,valign:'top',lineWidth:0},
+    headStyles:{fillColor:[200,201,206],textColor:[20,20,25],fontStyle:'bold',fontSize:7.6,valign:'middle'},
+    columnStyles:{0:{cellWidth:13,halign:'left'},1:{cellWidth:UW-107},2:{cellWidth:19,halign:'right'},3:{cellWidth:19,halign:'right'},4:{cellWidth:27,halign:'right'},5:{cellWidth:29,halign:'right'}},
+    didParseCell:d=>{
+      if(d.section==='head'&&d.column.index>=2)d.cell.styles.halign='right';
+      if(d.section==='body'&&d.column.index===1&&d.cell.raw&&d.cell.raw._nome!==undefined){
+        const w=(UW-107)-4,nl=doc.setFont('helvetica','bold').setFontSize(8.4).splitTextToSize(d.cell.raw._nome,w);
+        const dl=d.cell.raw._det?doc.setFont('helvetica','normal').setFontSize(7).splitTextToSize(d.cell.raw._det,w).slice(0,3):[];
+        d.cell.raw._nl=nl;d.cell.raw._dl=dl;
+        d.cell.text=[''];d.cell.styles.minCellHeight=3.6+nl.length*3.7+dl.length*3.1;
+      }
+    },
+    didDrawCell:d=>{
+      if(d.section==='body'&&d.column.index===1&&d.cell.raw&&d.cell.raw._nl){
+        let yy=d.cell.y+3.8;
+        doc.setTextColor(...TXT).setFont('helvetica','bold').setFontSize(8.4);
+        d.cell.raw._nl.forEach(l=>{doc.text(l,d.cell.x+2,yy);yy+=3.7;});
+        if(d.cell.raw._dl.length){doc.setTextColor(...CINZA).setFont('helvetica','normal').setFontSize(7);d.cell.raw._dl.forEach(l=>{doc.text(l,d.cell.x+2,yy);yy+=3.1;});}
+      }
+    },
+    willDrawCell:d=>{
+      // zebra nas linhas de item
+      if(d.section==='body'&&d.row.raw&&d.row.raw[0]&&d.row.raw[0]._z){
+        doc.setFillColor(243,243,246);doc.rect(d.cell.x,d.cell.y,d.cell.width,d.cell.height,'F');
+      }
+    },
+    didDrawPage:d=>{if(d.pageNumber>1)cabecalhoCurto();}
+  });
+
+  // total, extenso, observações, assinatura
+  let fy=doc.lastAutoTable.finalY+3;
+  const precisa=h=>{if(fy+h>287-14){doc.addPage();cabecalhoCurto();fy=22;}};
+  precisa(48);
+  doc.setFillColor(205,206,212);doc.rect(M,fy,UW,8,'F');
+  doc.setFillColor(...COR);doc.rect(M,fy,1.6,8,'F');
+  doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...TXT);
+  doc.text('T O T A L',M+UW-48,fy+5.4,{align:'right'});
+  doc.setFontSize(10.5);doc.text(brl(total),M+UW-2,fy+5.5,{align:'right'});
+  fy+=14;
+  doc.setFontSize(8.6);const ex=pdfTxt('Valor por extenso (R$): '+extensoReais(total).toUpperCase());
+  doc.text(doc.splitTextToSize(ex,UW),M,fy);fy+=doc.splitTextToSize(ex,UW).length*4.2+3;
+  doc.setFont('helvetica','bold');doc.setFontSize(8);doc.text(pdfTxt('Observação:'),M,fy);
+  doc.setFont('helvetica','normal');doc.setFontSize(7.8);doc.setTextColor(...CINZA);
+  const obs=[...PROPOSTA_OBS,`* Validade da proposta: ${PROPOSTA_COND.validade}   -   Prazo de entrega: ${PROPOSTA_COND.entrega}   -   Condição de pagamento: ${PROPOSTA_COND.pagamento}`];
+  let oy=fy;
+  obs.forEach(o=>{const ls=doc.splitTextToSize(pdfTxt(o),UW-24);doc.text(ls,M+22,oy);oy+=ls.length*3.7+0.8;});
+  fy=oy+10;
+  precisa(26);
+  doc.setTextColor(...TXT);doc.setFontSize(8.6);doc.text('Atenciosamente,',M,fy);
+  doc.setDrawColor(...CINZA);doc.setLineWidth(.25);doc.line(M,fy+16,M+70,fy+16);
+  doc.setFont('helvetica','bold');doc.text(pdfTxt(EMPRESA.assinante),M,fy+20.5);
+
+  // rodapé em todas as páginas
+  const np=doc.getNumberOfPages();
+  for(let i=1;i<=np;i++){
+    doc.setPage(i);
+    doc.setDrawColor(...MEIA);doc.setLineWidth(.3);doc.line(M,287,W-M,287);
+    doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(...CINZA);
+    doc.text(pdfTxt(`${os.numero}  |  gerada em ${agora} por ${usuarioNome()}`),M,291);
+    doc.text(`Página ${i} de ${np}`,W-M,291,{align:'right'});
+  }
+  doc.save(`Proposta_Comercial_${os.numero}${tipo==='final'?'_Final':''}.pdf`);
+  return true;
+}
+
+async function gerarProposta(id,tipo){
   const os=state.ordens.find(o=>o.id===id);if(!os)return;
   if(currentUser.perfil!==FIN&&!podeEtapa(os))return denyEtapa(os);
-  const luc=calcOSLucro(os);
   const titulo=tipo==='inicial'?'PROPOSTA INICIAL':tipo==='final'?'PROPOSTA FINAL':'RELATÓRIO DE PRODUÇÃO';
-  showToast(`📄 ${titulo} gerada — ${os.numero} | Proposta: ${brMoney(luc.proposta)}`,'var(--info)');
-  os.logs.push({acao:`${titulo} gerada`,user:usuarioNome(),dt:nowDt()});
-  dbUpdate('ordens_servico',os.id,{logs:os.logs},'log da proposta');
-  // Após gerar Proposta Inicial, voltar ao modo normal (mostrar OC section)
-  if(tipo==='inicial'){
-    const cadSec=document.getElementById('cad-itens-section');
-    const ocSec=document.getElementById('oc-section');
-    const lucroEl=document.getElementById('detail-lucro');
-    if(cadSec)cadSec.style.display='none';
-    if(ocSec)ocSec.style.display='block';
-    if(lucroEl)lucroEl.style.display='block';
-    showToast('Proposta Inicial gerada. Adicione OCs normalmente.','var(--success)');
+  if(tipo==='inicial'||tipo==='final'){
+    const ok=await gerarPropostaPDF(os,tipo);
+    if(!ok)return;
+    showToast(`📄 ${titulo} em PDF gerada — ${os.numero}`,'var(--success)');
+  }else{
+    const luc=calcOSLucro(os);
+    showToast(`📄 ${titulo} gerada — ${os.numero} | Proposta: ${brMoney(luc.proposta)}`,'var(--info)');
   }
+  os.logs.push({acao:`${titulo} gerada${tipo==='relatorio'?'':' (PDF)'}`,user:usuarioNome(),dt:nowDt()});
+  dbUpdate('ordens_servico',os.id,{logs:os.logs},'log da proposta');
 }
 
 function gerarNF(id){
