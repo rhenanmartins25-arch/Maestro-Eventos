@@ -2675,6 +2675,24 @@ const PROPOSTA_OBS=[
   '* Caso haja consumo de alimentação e bebidas (almoço, jantar, água, café e chá), serão cobrados conforme o consumo, na prestação de contas realizada após o evento.',
   '* Caso haja material gráfico, as artes deverão ser disponibilizadas com antecedência de 3 (três) dias úteis à data de montagem do evento.'
 ];
+// >>> Salvar a proposta no Google Drive (pasta "Eventos"). Preencha url e token depois de criar o script (ver instruções). <<<
+const DRIVE_PROPOSTAS={
+  url:'https://script.google.com/macros/s/AKfycbwDbjeZKsGvVP-Aiy_YvX7bSE4UQx-b6bx3WlPocTVNAz9DfqzxYb9c63DebCaAhdmC/exec',     // endereço do app da Web do Google Apps Script (termina em /exec)
+  token:'AdmMaestro123!@',   // mesma senha definida dentro do script
+  pasta:'https://drive.google.com/drive/folders/12UdJDGr8SibBnoFDZajtAy1i-JPFvX66'
+};
+const nomeArquivoProposta=(os,tipo)=>`${os.numero} - ${os.titulo||''}${tipo==='final'?' (Final)':''}`.trim();
+async function enviarPropostaDrive(os,tipo,doc){
+  if(!DRIVE_PROPOSTAS.url)return {ok:false,naoConfigurado:true};
+  try{
+    const b64=doc.output('datauristring').split('base64,')[1];
+    const resp=await fetch(DRIVE_PROPOSTAS.url,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({token:DRIVE_PROPOSTAS.token,nome:nomeArquivoProposta(os,tipo),pdf:b64})});
+    const j=await resp.json();
+    if(!j.ok)return {ok:false,erro:j.erro||'erro desconhecido'};
+    return {ok:true,nome:j.nome,url:j.url};
+  }catch(e){return {ok:false,erro:String(e&&e.message||e)};}
+}
 const PROPOSTA_COND={validade:'30 dias',entrega:'a combinar',pagamento:'à vista'};
 
 const pdfTxt=t=>String(t==null?'':t).replace(/[–—]/g,'-').replace(/[“”]/g,'"').replace(/[‘’]/g,"'").replace(/…/g,'...').replace(/→/g,'a').replace(/[^\u0000-\u00ff]/g,'');
@@ -2866,23 +2884,29 @@ async function gerarPropostaPDF(os,tipo){
     doc.text(pdfTxt(`${os.numero}  |  gerada em ${agora} por ${usuarioNome()}`),M,291);
     doc.text(`Página ${i} de ${np}`,W-M,291,{align:'right'});
   }
-  doc.save(`Proposta_Comercial_${os.numero}${tipo==='final'?'_Final':''}.pdf`);
-  return true;
+  // cópia local (nome sem caracteres proibidos em arquivo) + envio para a pasta Eventos do Drive
+  doc.save(nomeArquivoProposta(os,tipo).replace(/[\\/:*?"<>|]/g,'-')+'.pdf');
+  showToast('☁️ Salvando na pasta Eventos do Drive...','var(--info)');
+  const r=await enviarPropostaDrive(os,tipo,doc);
+  return r;
 }
 
 async function gerarProposta(id,tipo){
   const os=state.ordens.find(o=>o.id===id);if(!os)return;
   if(currentUser.perfil!==FIN&&!podeEtapa(os))return denyEtapa(os);
   const titulo=tipo==='inicial'?'PROPOSTA INICIAL':tipo==='final'?'PROPOSTA FINAL':'RELATÓRIO DE PRODUÇÃO';
+  let sufixo='';
   if(tipo==='inicial'||tipo==='final'){
-    const ok=await gerarPropostaPDF(os,tipo);
-    if(!ok)return;
-    showToast(`📄 ${titulo} em PDF gerada — ${os.numero}`,'var(--success)');
+    const r=await gerarPropostaPDF(os,tipo);
+    if(!r)return;
+    if(r.ok){showToast(`☁️ Salva no Drive (pasta Eventos): ${r.nome}`,'var(--success)');sufixo=' (PDF + Drive)';}
+    else if(r.naoConfigurado){showToast('📄 PDF baixado. A pasta do Drive ainda não está configurada.','var(--warning)');sufixo=' (PDF)';}
+    else{showToast('⚠️ PDF baixado, mas não foi possível salvar no Drive: '+r.erro,'var(--danger)');sufixo=' (PDF; falha no Drive)';}
   }else{
     const luc=calcOSLucro(os);
     showToast(`📄 ${titulo} gerada — ${os.numero} | Proposta: ${brMoney(luc.proposta)}`,'var(--info)');
   }
-  os.logs.push({acao:`${titulo} gerada${tipo==='relatorio'?'':' (PDF)'}`,user:usuarioNome(),dt:nowDt()});
+  os.logs.push({acao:`${titulo} gerada${sufixo}`,user:usuarioNome(),dt:nowDt()});
   dbUpdate('ordens_servico',os.id,{logs:os.logs},'log da proposta');
 }
 
