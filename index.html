@@ -920,12 +920,18 @@ const PERMISSOES={
     financeiro:['dashboard','kanban','ordens','compras','analise','financeiro']
   },
   acoes:{
-    criarOS:[ADM,PROD], editarCad:[ADM,PROD], gerarProposta:[ADM,PROD,FIN], anexarProposta:[ADM,PROD],
-    criarOC:[ADM,COMP], editarForn:[ADM,COMP], editarLic:[ADM], voltarOS:[ADM], excluirOS:[ADM], vincularForn:[ADM,COMP], gerarNF:[ADM,FIN],
+    criarOS:[ADM,PROD], editarCad:[ADM,PROD], gerarProposta:[ADM,PROD,COMP,FIN], anexarProposta:[ADM,PROD],
+    criarOC:[ADM,COMP], editarForn:[ADM,COMP], editarLic:[ADM], voltarOS:[ADM,PROD,COMP], excluirOS:[ADM], vincularForn:[ADM,COMP], gerarNF:[ADM,PROD,COMP,FIN],
     verLucro:[ADM,FIN], gerenciarUsuarios:[ADM]
   },
-  // quem pode avançar a OS a partir de cada status
-  avancar:{EM_CADASTRAMENTO:[ADM,PROD],AGUARDANDO_APROVACAO:[ADM,PROD],EM_COTACAO:[ADM,FIN],APROVADO:[ADM,PROD]}
+  // Em quais etapas do Kanban cada perfil pode MEXER (editar, avançar, voltar). Nas demais, só consulta.
+  // 'FINALIZADO' (NF emitida) fica na mesma coluna "Finalizado" do Kanban.
+  etapas:{
+    administrador:'*',
+    produtor:['EM_CADASTRAMENTO','AGUARDANDO_APROVACAO','EM_PRODUCAO','FINALIZADO'],
+    comprador:['EM_COTACAO','APROVADO','EM_PRODUCAO','FINALIZADO'],
+    financeiro:[]
+  }
 };
 const PERM_ONCLICK=[
   ['openNovaOS(','criarOS'],['openNovaOC(','criarOC'],['confirmarOC(','criarOC'],
@@ -938,7 +944,14 @@ let currentUser=null;
 const usuarioNome=()=>currentUser?currentUser.nome:'—';
 const podeTela=t=>!!currentUser&&(PERMISSOES.telas[currentUser.perfil]||[]).includes(t);
 const can=a=>!!currentUser&&(PERMISSOES.acoes[a]||[]).includes(currentUser.perfil);
-const canAvancar=os=>!!currentUser&&(PERMISSOES.avancar[os.status]||[]).includes(currentUser.perfil);
+const podeEtapa=os=>{
+  if(!currentUser||!os)return false;
+  const e=PERMISSOES.etapas[currentUser.perfil];
+  return e==='*'||(e||[]).includes(os.status);
+};
+const canAvancar=podeEtapa;
+const donosDaEtapa=os=>['Administrador',...Object.entries(PERMISSOES.etapas).filter(([pf,e])=>pf!==ADM&&Array.isArray(e)&&e.includes(os.status)).map(([pf])=>PERFIS[pf])];
+function denyEtapa(os){showToast(`🔒 Esta etapa (${STATUS_LABELS[os.status]||os.status}) é do perfil ${donosDaEtapa(os).slice(1).join(' / ')||'Administrador'}. Você só pode consultar.`,'var(--danger)');return false;}
 function deny(){showToast('🔒 Seu perfil não tem permissão para esta ação','var(--danger)');return false;}
 
 function showLogin(msg,pendente){
@@ -1013,8 +1026,20 @@ new MutationObserver(()=>{cancelAnimationFrame(_permRaf);_permRaf=requestAnimati
 function aplicarPermissoesDetalhe(os){
   const lucro=document.getElementById('detail-lucro');
   if(lucro&&!can('verLucro'))lucro.style.display='none';
-  if(!can('editarCad')){
+  const pode=podeEtapa(os);
+  if(!can('editarCad')||!pode){
     document.querySelectorAll('#cad-itens-section input,#cad-itens-section select').forEach(e=>e.disabled=true);
+    document.querySelectorAll('#cad-itens-section .cad-pick').forEach(e=>{e.style.pointerEvents='none';e.style.opacity='.65';});
+    document.querySelectorAll('#cad-itens-body button[onclick^="removeCadItem"]').forEach(e=>e.style.display='none');
+    const ad=document.getElementById('cad-add-btn');if(ad)ad.style.display='none';
+  }
+  if(!pode){
+    document.querySelectorAll('#cad-itens-body button').forEach(e=>e.style.display='none');
+    const foot=document.getElementById('detail-actions');
+    if(foot){
+      [...foot.querySelectorAll('button')].forEach(b=>{const oc=b.getAttribute('onclick')||'';if(!/closeModal|excluirOS/.test(oc)&&!(currentUser.perfil===FIN&&/gerarNF|gerarProposta/.test(oc)))b.remove();});
+      foot.insertAdjacentHTML('beforeend',`<span style="font-size:12px;color:var(--warning);align-self:center;font-weight:600">🔒 Somente consulta — etapa de ${donosDaEtapa(os).join(' / ')}</span>`);
+    }
   }
   aplicarPermissoesUI();
 }
@@ -1306,6 +1331,7 @@ function calcAnaliseOS(os){
 }
 function renderLucroDetalhe(os){
   const el=document.getElementById('detail-lucro');if(!el||!os)return;
+  if(!can('verLucro')){el.style.display='none';return;}
   const a=calcAnaliseOS(os);
   const pct=a.receita>0?((a.resultado/a.receita)*100).toFixed(1):null;
   el.style.display='block';
@@ -2205,6 +2231,7 @@ function openDetail(id){
 
 function anexarPropostaAceita(id){
   const os=state.ordens.find(o=>o.id===id);if(!os)return;
+  if(!podeEtapa(os))return denyEtapa(os);
   // Simular upload: input file
   const inp=document.createElement('input');inp.type='file';inp.accept='.pdf,.png,.jpg,.eml,.msg';
   inp.onchange=function(){
@@ -2275,6 +2302,7 @@ function cadRefazerLinha(os,i){
 }
 function cadCatChange(osId,i,val){
   const os=state.ordens.find(o=>o.id===osId);const it=os&&os.cad_itens[i];if(!it)return;
+  if(!podeEtapa(os)||!can('editarCad'))return;
   it.categoria=val;
   if(cadTrava(os,val)){it.descricao='';it.unit=0;delete it.valor_ata;}   // categoria da licitação: escolher o item de novo
   cadRefazerLinha(os,i);
@@ -2284,7 +2312,7 @@ function cadCatChange(osId,i,val){
 let _pick=null;
 function abrirSeletorCategoria(osId,i){
   const os=state.ordens.find(o=>o.id===osId);const it=os&&os.cad_itens[i];if(!it)return;
-  if(['APROVADO','EM_PRODUCAO','FINALIZADO','EM_COTACAO'].includes(os.status))return;
+  if(['APROVADO','EM_PRODUCAO','FINALIZADO','EM_COTACAO'].includes(os.status)||!podeEtapa(os)||!can('editarCad'))return;
   const {secs,fixas}=cadCatLista(os);
   let vals=[...secs,...fixas.filter(f=>!secs.includes(f))];
   let atual=it.categoria;
@@ -2306,7 +2334,7 @@ function escolherCategoria(k){
 }
 function abrirSeletorItem(osId,i){
   const os=state.ordens.find(o=>o.id===osId);const it=os&&os.cad_itens[i];if(!it)return;
-  if(['APROVADO','EM_PRODUCAO','FINALIZADO','EM_COTACAO'].includes(os.status))return;
+  if(['APROVADO','EM_PRODUCAO','FINALIZADO','EM_COTACAO'].includes(os.status)||!podeEtapa(os)||!can('editarCad'))return;
   const lista=cadItensDaSecao(os,it.categoria);
   _pick={modo:'item',osId,i,lista,atual:it.descricao||''};
   document.getElementById('pk-title').textContent='📋 '+secCurta(it.categoria);
@@ -2342,6 +2370,7 @@ function escolherItemLic(k){
 }
 function cadDescInput(osId,i,val){
   const os=state.ordens.find(o=>o.id===osId);const it=os&&os.cad_itens[i];if(!it)return;
+  if(!podeEtapa(os)||!can('editarCad'))return;
   it.descricao=val;
   const m=cadItensDaSecao(os,it.categoria).find(x=>x.rotulo===val);
   if(m){it.unit=m.unit;it.valor_ata=m.unit;showToast('✅ Valor unitário da licitação: '+brMoney(m.unit));}
@@ -2356,6 +2385,7 @@ function addCadItem(){
   if(!osId)return;
   const os=state.ordens.find(o=>o.id===osId);
   if(!os)return;
+  if(!podeEtapa(os)||!can('editarCad'))return denyEtapa(os);
   if(!os.cad_itens)os.cad_itens=[];
   const _lst=cadCatLista(os);const catOpts=[..._lst.secs,..._lst.fixas];
   const catSelect=cadCatOptions(catOpts[0],os);
@@ -2376,6 +2406,7 @@ function addCadItem(){
 function setCadField(osId,idx,field,val){
   const os=state.ordens.find(o=>o.id===osId);
   if(!os||!os.cad_itens||!os.cad_itens[idx])return;
+  if(!podeEtapa(os)||!can('editarCad'))return;
   os.cad_itens[idx][field]=val;
   persistCadDebounced(osId);
   if(field==='qtd'||field==='unit'||field==='dias'){
@@ -2442,6 +2473,7 @@ let _vinc=null;
 function abrirVinculo(osId,idx){
   if(!can('vincularForn'))return deny();
   const os=state.ordens.find(o=>o.id===osId);if(!os)return;
+  if(!podeEtapa(os))return denyEtapa(os);
   if(os.status!=='EM_COTACAO'){showToast('🔒 O vínculo de fornecedor só pode ser alterado em Cotação.','var(--warning)');return;}
   const its=os.cad_itens||[];
   if(!its.length){showToast('⚠️ Esta OS não tem itens cadastrados.','var(--warning)');return;}
@@ -2485,6 +2517,7 @@ function vincTrocouForn(){
 function salvarVinculo(){
   if(!can('vincularForn'))return deny();
   const os=state.ordens.find(o=>o.id===_vinc.osId);if(!os)return;
+  if(!podeEtapa(os))return denyEtapa(os);
   const idx=parseInt(document.getElementById('vinc-item').value);const it=os.cad_itens[idx];
   const fid=parseInt(document.getElementById('vinc-forn').value);
   const f=state.fornecedores.find(x=>x.id===fid);
@@ -2500,6 +2533,7 @@ function salvarVinculo(){
 function removerVinculo(){
   if(!can('vincularForn'))return deny();
   const os=state.ordens.find(o=>o.id===_vinc.osId);if(!os)return;
+  if(!podeEtapa(os))return denyEtapa(os);
   const it=os.cad_itens[parseInt(document.getElementById('vinc-item').value)];if(!it)return;
   delete it.fornecedor_id;delete it.fornecedor;delete it.valor_forn;
   persistCadDebounced(os.id);closeModal('modal-vinc');openDetail(os.id);
@@ -2509,6 +2543,7 @@ function removerVinculo(){
 function removeCadItem(osId,idx){
   const os=state.ordens.find(o=>o.id===osId);
   if(!os||!os.cad_itens)return;
+  if(!podeEtapa(os)||!can('editarCad'))return denyEtapa(os);
   os.cad_itens.splice(idx,1);
   persistCadDebounced(osId);
   openDetail(osId);
@@ -2516,6 +2551,7 @@ function removeCadItem(osId,idx){
 
 // Uma OC por FORNECEDOR: soma todos os itens cotados com ele
 async function consolidarOCsDuplicadas(){
+  if(!can('criarOC'))return;   // só quem grava OC (Administrador/Comprador)
   for(const os of state.ordens){
     if(!['APROVADO','EM_PRODUCAO','FINALIZADO'].includes(os.status))continue;
     const ids=new Set((os.cad_itens||[]).map(i=>i.oc_id).filter(Boolean));
@@ -2563,7 +2599,7 @@ async function gerarOCsDaCotacao(os){
 }
 async function avancarStatus(id){
   const os=state.ordens.find(o=>o.id===id);if(!os||!NEXT_STATUS[os.status])return;
-  if(!canAvancar(os))return deny();
+  if(!canAvancar(os))return denyEtapa(os);
   const novoStatus=NEXT_STATUS[os.status];
   if(os.status==='EM_COTACAO'){
     const its=os.cad_itens||[];
@@ -2599,6 +2635,7 @@ async function excluirOS(id){
 function voltarStatus(id){
   if(!(can('voltarOS')))return deny();
   const os=state.ordens.find(o=>o.id===id);if(!os||!PREV_STATUS[os.status])return;
+  if(!podeEtapa(os))return denyEtapa(os);
   const statusAtual=STATUS_LABELS[os.status];
   const novoStatus=PREV_STATUS[os.status];
   const avisoNF=os.status==='FINALIZADO'?'\n\n⚠️ A NF já foi emitida: a OS sai do Financeiro até gerar a NF novamente.':'';
@@ -2614,6 +2651,7 @@ function voltarStatus(id){
 
 function gerarProposta(id,tipo){
   const os=state.ordens.find(o=>o.id===id);if(!os)return;
+  if(currentUser.perfil!==FIN&&!podeEtapa(os))return denyEtapa(os);
   const luc=calcOSLucro(os);
   const titulo=tipo==='inicial'?'PROPOSTA INICIAL':tipo==='final'?'PROPOSTA FINAL':'RELATÓRIO DE PRODUÇÃO';
   showToast(`📄 ${titulo} gerada — ${os.numero} | Proposta: ${brMoney(luc.proposta)}`,'var(--info)');
@@ -2634,6 +2672,7 @@ function gerarProposta(id,tipo){
 function gerarNF(id){
   if(!(can('gerarNF')))return deny();
   const os=state.ordens.find(o=>o.id===id);if(!os)return;
+  if(currentUser.perfil!==FIN&&!podeEtapa(os))return denyEtapa(os);
   os.logs.push({acao:'NF emitida → Financeiro',user:usuarioNome(),dt:nowDt()});
   os.status='FINALIZADO';
   persistOSLogsStatus(os);
