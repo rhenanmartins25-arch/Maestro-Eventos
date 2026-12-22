@@ -851,11 +851,11 @@ select option{background:var(--surface2)}
 <script>
 'use strict';
 
-const STATUS_LABELS={EM_CADASTRAMENTO:'Em Cadastramento',AGUARDANDO_APROVACAO:'Aguard. Aprovação',EM_COTACAO:'Em Cotação',APROVADO:'Aprovado',EM_PRODUCAO:'Finalizado'};
+const STATUS_LABELS={EM_CADASTRAMENTO:'Em Cadastramento',AGUARDANDO_APROVACAO:'Aguard. Aprovação',EM_COTACAO:'Em Cotação',APROVADO:'Aprovado',EM_PRODUCAO:'Finalizado',FINALIZADO:'Finalizado · NF emitida'};
 const STATUS_FLOW=['EM_CADASTRAMENTO','AGUARDANDO_APROVACAO','EM_COTACAO','APROVADO','EM_PRODUCAO'];
 const NEXT_STATUS={EM_CADASTRAMENTO:'AGUARDANDO_APROVACAO',AGUARDANDO_APROVACAO:'EM_COTACAO',EM_COTACAO:'APROVADO',APROVADO:'EM_PRODUCAO'};
 const NEXT_BTN_LABEL={EM_CADASTRAMENTO:'Enviar p/ Aprovação →',AGUARDANDO_APROVACAO:'Iniciar Cotação →',EM_COTACAO:'Aprovar →',APROVADO:'Finalizar →'};
-const PREV_STATUS={AGUARDANDO_APROVACAO:'EM_CADASTRAMENTO',EM_COTACAO:'AGUARDANDO_APROVACAO',APROVADO:'EM_COTACAO',EM_PRODUCAO:'APROVADO'};
+const PREV_STATUS={AGUARDANDO_APROVACAO:'EM_CADASTRAMENTO',EM_COTACAO:'AGUARDANDO_APROVACAO',APROVADO:'EM_COTACAO',EM_PRODUCAO:'APROVADO',FINALIZADO:'EM_PRODUCAO'};
 const IMPOSTO_DF=0.155;
 // Status a partir dos quais mostramos countdown de dias
 const STATUS_COM_PRAZO=['EM_COTACAO','APROVADO','EM_PRODUCAO'];
@@ -1441,7 +1441,7 @@ function renderKanban(){
   const board=document.getElementById('kanban-board');
   board.innerHTML='';
   STATUS_FLOW.forEach(status=>{
-    const cards=state.ordens.filter(o=>o.status===status)
+    const cards=state.ordens.filter(o=>o.status===status||(status==='EM_PRODUCAO'&&o.status==='FINALIZADO'))
       .sort((a,b)=>{
         const da=diasParaEvento(a),db=diasParaEvento(b);
         if(da===null&&db===null)return 0;
@@ -1459,7 +1459,7 @@ function renderKanban(){
         ${cards.length===0?'<div class="kanban-empty">Vazio</div>':cards.map(o=>`
           <div class="kcard" onclick="openDetail(${o.id})">
             <button class="kcard-del" title="Excluir OS" onclick="event.stopPropagation();excluirOS(${o.id})">🗑</button>
-            <div class="kcard-os">${o.numero}</div>
+            <div class="kcard-os">${o.numero}${o.status==='FINALIZADO'?' <span style="font-size:10px;color:var(--success);font-weight:700">🧾 NF emitida</span>':''}</div>
             <div class="kcard-title">${o.titulo}</div>
             <div class="kcard-meta"><span>📅 ${fmtDatas(o)}</span> ${diasBadge(o)}</div>${fmtHoras(o)?`<div class="kcard-meta" style="margin-top:4px"><span>🕐 ${fmtHoras(o)}</span></div>`:''}
             <div class="kcard-meta" style="margin-top:4px">
@@ -2113,7 +2113,7 @@ function openDetail(id){
   const os=state.ordens.find(o=>o.id===id);if(!os)return;
   document.getElementById('detail-title').textContent=`${os.numero} — ${os.titulo}`;
   const shortLabels=['Cadastro','Aprovação','Cotação','Aprovado','Finalizado'];
-  const ci=STATUS_FLOW.indexOf(os.status);
+  const ci=os.status==='FINALIZADO'?STATUS_FLOW.length-1:STATUS_FLOW.indexOf(os.status);
   document.getElementById('detail-progress').innerHTML=STATUS_FLOW.map((s,i)=>{
     const cls=i<ci?'done':i===ci?'active':'';
     return`<div class="pstep ${cls}"><div class="pstep-circle ${cls}">${i<ci?'✓':i+1}</div><div class="pstep-label">${shortLabels[i]}</div></div>`;
@@ -2190,6 +2190,9 @@ function openDetail(id){
   }else if(os.status==='APROVADO'){
     foot.innerHTML+=`<button class="btn btn-warning" onclick="gerarProposta(${os.id},'relatorio')">📋 Gerar Relatório</button>`;
     foot.innerHTML+=`<button class="btn btn-primary" onclick="avancarStatus(${os.id})">Finalizar →</button>`;
+  }else if(os.status==='FINALIZADO'){
+    foot.innerHTML+=`<button class="btn btn-info" onclick="gerarProposta(${os.id},'final')">📋 Gerar Proposta Final</button>`;
+    foot.innerHTML+=`<span style="font-size:12px;color:var(--success);align-self:center;font-weight:600">🧾 NF emitida · OS registrada</span>`;
   }else if(os.status==='EM_PRODUCAO'){
     foot.innerHTML+=`<button class="btn btn-info" onclick="gerarProposta(${os.id},'final')">📋 Gerar Proposta Final</button>`;
     foot.innerHTML+=`<button class="btn btn-success" onclick="gerarNF(${os.id})">🧾 Gerar NF → Financeiro</button>`;
@@ -2598,13 +2601,15 @@ function voltarStatus(id){
   const os=state.ordens.find(o=>o.id===id);if(!os||!PREV_STATUS[os.status])return;
   const statusAtual=STATUS_LABELS[os.status];
   const novoStatus=PREV_STATUS[os.status];
-  if(!confirm(`Voltar "${os.numero}" de "${statusAtual}" para "${STATUS_LABELS[novoStatus]}"?`))return;
+  const avisoNF=os.status==='FINALIZADO'?'\n\n⚠️ A NF já foi emitida: a OS sai do Financeiro até gerar a NF novamente.':'';
+  if(!confirm(`Voltar "${os.numero}" de "${statusAtual}" para "${STATUS_LABELS[novoStatus]}"?${avisoNF}`))return;
   os.logs.push({acao:`Status voltou → ${STATUS_LABELS[novoStatus]}`,user:usuarioNome(),dt:nowDt()});
   os.status=novoStatus;
   persistOSLogsStatus(os);
   closeModal('modal-os-detail');
   showToast(`↩️ Status → ${STATUS_LABELS[novoStatus]}`,'var(--warning)');
   renderDashboard();renderKanban();renderOrdens();
+  try{renderFinanceiro();}catch(e){}
 }
 
 function gerarProposta(id,tipo){
