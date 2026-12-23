@@ -730,11 +730,7 @@ select option{background:var(--surface2)}
         <div class="form-group"><label>Número de Participantes</label><input id="f-participantes" type="number" min="0" step="1" placeholder="Ex: 300"></div>
         <div class="form-group"><label>Valor da Proposta ao Cliente (R$) *</label><input id="f-proposta" type="number" placeholder="0.00" step="0.01"></div>
       </div>
-      <div class="form-row" style="grid-template-columns:1fr 1fr 1fr">
-        <div class="form-group"><label>Descrição Cliente</label><textarea id="f-desc-cliente" rows="4" placeholder="Texto voltado ao cliente..."></textarea></div>
-        <div class="form-group"><label>Descrição Compra</label><textarea id="f-desc-compra" rows="4" placeholder="Orientações para a compra..."></textarea></div>
-        <div class="form-group"><label>Descrição Interna</label><textarea id="f-desc-interna" rows="4" placeholder="Anotações internas..."></textarea></div>
-      </div>
+      <div class="form-group"><label>Descrição / Observações</label><textarea id="f-desc" placeholder="Detalhes adicionais..."></textarea></div>
     </div>
     <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-os')">Cancelar</button><button class="btn btn-primary" onclick="salvarOS()">Criar OS</button></div>
   </div>
@@ -761,10 +757,6 @@ select option{background:var(--surface2)}
         </div>
       </div>
       <!-- Em Cadastramento: tabela de itens; outros status: OCs vinculadas -->
-      <div class="detail-card" id="os-descs" style="margin-bottom:14px">
-        <h3>📝 Descrições da OS</h3>
-        <div style="display:flex;gap:12px" id="os-descs-body"></div>
-      </div>
       <div class="detail-card" id="cad-itens-section" style="display:none">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
           <h3 style="margin:0">📝 Cadastramento de Itens</h3>
@@ -968,6 +960,18 @@ select option{background:var(--surface2)}
       <div style="font-size:11px;color:var(--muted)">💡 Informe o custo unitário <b>ou</b> o % de lucro — o outro é calculado.</div>
     </div>
     <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-liteme')">Cancelar</button><button class="btn btn-primary" onclick="salvarItemLic()">Salvar item</button></div>
+  </div>
+</div>
+
+<div class="modal-bg" id="modal-itemdesc">
+  <div class="modal" style="max-width:760px">
+    <div class="modal-header"><span class="modal-title" id="idesc-title">📝 Descrições do item</span><button class="modal-close" onclick="closeModal('modal-itemdesc')">✕</button></div>
+    <div class="modal-body">
+      <div class="form-group"><label style="color:#818cf8">Descrição Cliente <span style="font-weight:400;color:var(--muted)">(preenchida conforme a proposta — aparece na proposta completa)</span></label><textarea id="idesc-cliente" rows="5"></textarea></div>
+      <div class="form-group"><label style="color:#34d399">Descrição Compra</label><textarea id="idesc-compra" rows="3" placeholder="Orientações para a compra..."></textarea></div>
+      <div class="form-group"><label style="color:#fbbf24">Descrição Interna</label><textarea id="idesc-interna" rows="3" placeholder="Anotações internas..."></textarea></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-itemdesc')">Fechar</button><button class="btn btn-primary" id="idesc-save" onclick="salvarDescItem()">💾 Salvar item</button></div>
   </div>
 </div>
 
@@ -2619,7 +2623,7 @@ function openNovaOS(){
     sel.innerHTML='<option value="">Selecione...</option>'+lics.map(l=>`<option value="${l.ata}">${l.ata}${l.orgao?' — '+l.orgao:''}</option>`).join('');
   }
   // Limpar campos
-  ['f-titulo','f-data','f-data-fim','f-hora-ini','f-hora-fim','f-local','f-cliente','f-desc-cliente','f-desc-compra','f-desc-interna','f-proposta','f-participantes'].forEach(id=>{
+  ['f-titulo','f-data','f-data-fim','f-hora-ini','f-hora-fim','f-local','f-cliente','f-desc','f-proposta','f-participantes'].forEach(id=>{
     const el=document.getElementById(id);if(el)el.value='';
   });
   openModal('modal-os');
@@ -2656,7 +2660,6 @@ async function salvarOS(){
     comprador:document.getElementById('f-comprador').value,
     proposta:parseFloat(document.getElementById('f-proposta').value)||0,
     participantes:parseInt(document.getElementById('f-participantes').value)||0,
-    desc_cliente:document.getElementById('f-desc-cliente').value.trim(),desc_compra:document.getElementById('f-desc-compra').value.trim(),desc_interna:document.getElementById('f-desc-interna').value.trim(),
     status:'EM_CADASTRAMENTO',logs,cad_itens:[]};
   let saved=await dbInsert('ordens_servico',row,'criar OS',true),semColunas=false;
   let semPart=false;
@@ -2672,9 +2675,9 @@ async function salvarOS(){
   const numero=`OS-${new Date().getFullYear()}-${String(saved.id).padStart(5,'0')}`;
   await dbUpdate('ordens_servico',saved.id,{numero},'numerar OS');
   saved.numero=numero;
-  state.ordens.push(toOS({...saved,data_fim:dataFim,hora_inicio:horaIni,hora_fim:horaFim,participantes:row.participantes,desc_cliente:row.desc_cliente,desc_compra:row.desc_compra,desc_interna:row.desc_interna}));
+  state.ordens.push(toOS({...saved,data_fim:dataFim,hora_inicio:horaIni,hora_fim:horaFim,participantes:row.participantes}));
   closeModal('modal-os');
-  ['f-titulo','f-data','f-data-fim','f-hora-ini','f-hora-fim','f-local','f-cliente','f-desc-cliente','f-desc-compra','f-desc-interna','f-proposta','f-participantes'].forEach(x=>document.getElementById(x).value='');
+  ['f-titulo','f-data','f-data-fim','f-hora-ini','f-hora-fim','f-local','f-cliente','f-desc','f-proposta','f-participantes'].forEach(x=>document.getElementById(x).value='');
   document.getElementById('f-contrato').value='';
   if(semColunas)showToast('⚠️ OS criada, mas datas/horários NÃO foram salvos no banco. Rode o maestro_schema_v3.sql no Supabase.','var(--warning)');
   else if(semPart)showToast('⚠️ OS criada, mas participantes/descrições NÃO foram salvos no banco. Rode o maestro_schema_v7.sql e o maestro_schema_v8.sql no Supabase.','var(--warning)');
@@ -2712,10 +2715,6 @@ function openDetail(id){
     <div class="detail-row"><span class="detail-key">Status</span><span class="detail-val">${statusBadge(os.status)}</span></div>`;
 
   renderLucroDetalhe(os);
-  {const pode=podeEtapa(os);
-   const bx=(c,t,cor)=>`<div style="flex:1;min-width:0"><div style="font-size:11px;font-weight:600;color:${cor};margin-bottom:4px">${t}</div><textarea ${pode?'':'readonly'} rows="4" class="form-control" style="width:100%;font-size:12px;resize:vertical" placeholder="${pode?'Escreva aqui...':''}" oninput="setOSDesc(${os.id},'${c}',this.value)">${catEsc(os[c]||'')}</textarea></div>`;
-   document.getElementById('os-descs-body').innerHTML=bx('desc_cliente','Descrição Cliente','#818cf8')+bx('desc_compra','Descrição Compra','#34d399')+bx('desc_interna','Descrição Interna','#fbbf24');}
-
   document.getElementById('relatorios-section').style.display=os.status==='APROVADO'?'block':'none';
   // Em Cadastramento: mostrar tabela de itens; demais: OCs vinculadas e lucro
   const isCad=os.status==='EM_CADASTRAMENTO';
@@ -2945,6 +2944,7 @@ function escolherItemLic(k){
   cadDescInput(osId,i,m.rotulo);            // grava a descrição e traz o valor unitário da licitação
   const os=state.ordens.find(o=>o.id===osId);if(os)cadRefazerLinha(os,i);
   closeModal('modal-pick-item');
+  setTimeout(()=>abrirDescItem(osId,i),120);
 }
 function cadDescInput(osId,i,val){
   const os=state.ordens.find(o=>o.id===osId);const it=os&&os.cad_itens[i];if(!it)return;
@@ -2956,7 +2956,7 @@ function cadDescInput(osId,i,val){
     it.desc_cliente=det;                       // vem da descrição da proposta/licitação; compra e interna ficam manuais
     const nt=document.getElementById('cad-nota-'+i);if(nt)nt.remove();
     const nb=document.getElementById('cad-nbtn-'+i);if(nb){nb.style.color=det?'var(--accent)':'';nb.style.borderColor=det?'var(--accent)':'';}
-    showToast('✅ Valor unitário da licitação: '+brMoney(m.unit)+(det?' · descrição do cliente preenchida':''));}
+    showToast('✅ Valor unitário da licitação: '+brMoney(m.unit));}
   else if(cadTrava(os,it.categoria)){it.unit=0;delete it.valor_ata;}
   else{persistCadDebounced(osId);return;}
   const u=document.getElementById('cad-unit-'+i);if(u)u.value=it.unit||'';
@@ -3124,24 +3124,30 @@ function removerVinculo(){
   showToast('Vínculo removido');
 }
 
-const _descTimers={};
-function setOSDesc(osId,campo,val){
-  const os=state.ordens.find(o=>o.id===osId);if(!os||!podeEtapa(os))return;
-  os[campo]=val;clearTimeout(_descTimers[osId]);
-  _descTimers[osId]=setTimeout(async()=>{
-    const ok=await dbUpdate('ordens_servico',osId,{desc_cliente:os.desc_cliente||'',desc_compra:os.desc_compra||'',desc_interna:os.desc_interna||''},'descrições da OS',true);
-    if(ok===false||(_lastDbErr&&/desc_/.test(_lastDbErr.message||'')))showToast('⚠️ Descrições NÃO salvas no banco. Rode o maestro_schema_v8.sql no Supabase.','var(--warning)');
-  },700);
-}
-function toggleCadNota(osId,i){
+let _idesc=null;
+function toggleCadNota(osId,i){abrirDescItem(osId,i);}
+function abrirDescItem(osId,i){
   const os=state.ordens.find(o=>o.id===osId);if(!os||!os.cad_itens||!os.cad_itens[i])return;
-  const ex=document.getElementById('cad-nota-'+i);if(ex){ex.remove();return;}
-  const row=document.getElementById('cad-row-'+i);if(!row)return;
-  const it=os.cad_itens[i],pode=podeEtapa(os),ro=pode?'':'readonly';
-  const box=(campo,tit,cor)=>`<div style="flex:1;min-width:0"><div style="font-size:11px;font-weight:600;color:${cor};margin-bottom:4px">${tit}</div><textarea ${ro} rows="4" class="form-control" style="width:100%;font-size:12px;resize:vertical" placeholder="${pode?'Escreva aqui...':''}" oninput="setCadNota(${osId},${i},'${campo}',this.value)">${catEsc(it[campo]||'')}</textarea></div>`;
-  const tr=document.createElement('tr');tr.id='cad-nota-'+i;
-  tr.innerHTML=`<td colspan="${row.children.length}" style="background:rgba(99,102,241,.06);padding:12px"><div style="display:flex;gap:12px">${box('desc_cliente','Descrição Cliente (aparece na proposta completa)','#818cf8')}${box('desc_compra','Descrição Compra','#34d399')}${box('desc_interna','Descrição Interna','#fbbf24')}</div></td>`;
-  row.after(tr);
+  const it=os.cad_itens[i],pode=podeEtapa(os);
+  _idesc={osId,i};
+  const g=id=>document.getElementById(id);
+  // se a descrição do cliente ainda está vazia, traz a da proposta/licitação
+  if(!(it.desc_cliente||'').trim()){const d=(licInfoDoItem(os,it).det||'').replace(/\s+/g,' ').trim();if(d)it.desc_cliente=d;}
+  g('idesc-title').textContent='📝 '+(it.descricao||'Item');
+  g('idesc-cliente').value=it.desc_cliente||'';g('idesc-compra').value=it.desc_compra||'';g('idesc-interna').value=it.desc_interna||'';
+  ['idesc-cliente','idesc-compra','idesc-interna'].forEach(x=>g(x).readOnly=!pode);
+  g('idesc-save').style.display=pode?'':'none';
+  openModal('modal-itemdesc');
+}
+function salvarDescItem(){
+  if(!_idesc)return;
+  const {osId,i}=_idesc;const os=state.ordens.find(o=>o.id===osId);if(!os||!podeEtapa(os))return;
+  const it=os.cad_itens[i],g=id=>document.getElementById(id).value.trim();
+  it.desc_cliente=g('idesc-cliente');it.desc_compra=g('idesc-compra');it.desc_interna=g('idesc-interna');
+  persistCadDebounced(osId);
+  const b=document.getElementById('cad-nbtn-'+i),f=it.desc_cliente||it.desc_compra||it.desc_interna;
+  if(b){b.style.color=f?'var(--accent)':'';b.style.borderColor=f?'var(--accent)':'';}
+  closeModal('modal-itemdesc');showToast('✅ Item salvo com as descrições','var(--success)');
 }
 function setCadNota(osId,i,campo,val){
   const os=state.ordens.find(o=>o.id===osId);
