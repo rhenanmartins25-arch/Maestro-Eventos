@@ -766,6 +766,14 @@ select option{background:var(--surface2)}
           <thead id="cad-itens-head"><tr><th>Categoria</th><th>Item / Descrição</th><th>Qtd</th><th>Diária</th><th>Unitário (R$)</th><th>Total</th><th></th></tr></thead>
           <tbody id="cad-itens-body"></tbody>
         </table></div>
+        <div id="cot-descs" style="display:none;margin-top:12px;padding:14px;background:rgba(99,102,241,.06);border:1px solid var(--border);border-radius:10px">
+          <div id="cot-descs-tit" style="font-size:12px;font-weight:600;margin-bottom:10px;color:var(--muted)">📝 Clique em um item da tabela para ver e editar as descrições</div>
+          <div style="display:flex;gap:12px">
+            <div style="flex:1;min-width:0"><div style="font-size:11px;font-weight:600;color:#818cf8;margin-bottom:4px">Descrição Cliente</div><textarea id="cot-d-cliente" rows="5" class="form-control" style="width:100%;font-size:12px;resize:vertical" disabled oninput="setCotDesc('desc_cliente',this.value)"></textarea></div>
+            <div style="flex:1;min-width:0"><div style="font-size:11px;font-weight:600;color:#34d399;margin-bottom:4px">Descrição Compra</div><textarea id="cot-d-compra" rows="5" class="form-control" style="width:100%;font-size:12px;resize:vertical" disabled oninput="setCotDesc('desc_compra',this.value)"></textarea></div>
+            <div style="flex:1;min-width:0"><div style="font-size:11px;font-weight:600;color:#fbbf24;margin-bottom:4px">Descrição Interna</div><textarea id="cot-d-interna" rows="5" class="form-control" style="width:100%;font-size:12px;resize:vertical" disabled oninput="setCotDesc('desc_interna',this.value)"></textarea></div>
+          </div>
+        </div>
         <div id="cad-total-bar" style="display:flex;justify-content:flex-end;align-items:center;gap:14px;margin-top:10px;padding:10px 14px;background:rgba(99,102,241,.10);border:1px solid var(--border);border-radius:8px;font-size:13px"></div>
         <div id="cad-itens-note" style="font-size:11px;color:var(--muted);margin-top:8px;font-style:italic">* Estes itens serão usados na Proposta Inicial. Após gerar a proposta, as OCs podem ser criadas normalmente.</div>
       </div>
@@ -3015,6 +3023,7 @@ function ataUnitDoItem(it){
 }
 function ajustarCadSection(os){
   const cot=os.status==='EM_COTACAO';
+  _cotSel=null;{const c=document.getElementById('cot-descs');if(c){c.style.display=cot?'block':'none';cotLimparDesc();}}
   const bloq=['APROVADO','EM_PRODUCAO','FINALIZADO'].includes(os.status);
   document.getElementById('detail-modal-box').style.maxWidth='1180px';
   const head=document.getElementById('cad-itens-head'),add=document.getElementById('cad-add-btn'),note=document.getElementById('cad-itens-note');
@@ -3039,9 +3048,9 @@ function ajustarCadSection(os){
       const pct=custoT!=null&&base>0?((base-custoT)/base*100).toFixed(1):null;
       const vinc=!!it.fornecedor_id;
       const temN=it.desc_cliente||it.desc_compra||it.desc_interna;
-      return`<tr id="cad-row-${i}">
+      return`<tr id="cad-row-${i}" style="cursor:pointer" onclick="if(!event.target.closest('button'))cotSelItem(${os.id},${i})">
         <td><span class="cat-pill" style="margin-bottom:0;font-size:10px;white-space:normal">${catEsc(secCurta(it.categoria))}</span></td>
-        <td style="font-size:12px">${catEsc(it.descricao)} <button class="btn btn-ghost btn-sm" id="cad-nbtn-${i}" style="padding:1px 6px;${temN?'color:var(--accent);border-color:var(--accent)':''}" title="Descrições do item (cliente / compra / interna)" onclick="toggleCadNota(${os.id},${i})">📝</button></td>
+        <td style="font-size:12px">${catEsc(it.descricao)} <button class="btn btn-ghost btn-sm" id="cad-nbtn-${i}" style="padding:1px 6px;${temN?'color:var(--accent);border-color:var(--accent)':''}" title="Ver descrições do item" onclick="cotSelItem(${os.id},${i})">📝</button></td>
         <td style="font-size:12px;color:var(--muted)">${q}</td>
         <td style="font-size:12px;color:var(--muted)">${it.dias||1}</td>
         <td style="font-size:12px;white-space:nowrap">${brMoney(it.unit)}</td>
@@ -3124,6 +3133,28 @@ function removerVinculo(){
   showToast('Vínculo removido');
 }
 
+let _cotSel=null;
+function cotLimparDesc(){
+  ['cot-d-cliente','cot-d-compra','cot-d-interna'].forEach(x=>{const e=document.getElementById(x);if(e){e.value='';e.disabled=true;}});
+  const t=document.getElementById('cot-descs-tit');if(t)t.textContent='📝 Clique em um item da tabela para ver e editar as descrições';
+  document.querySelectorAll('#cad-itens-body tr').forEach(r=>r.style.background='');
+}
+function cotSelItem(osId,i){
+  const os=state.ordens.find(o=>o.id===osId);if(!os||!os.cad_itens||!os.cad_itens[i])return;
+  const it=os.cad_itens[i],pode=podeEtapa(os);
+  if(!(it.desc_cliente||'').trim()){const d=(licInfoDoItem(os,it).det||'').replace(/\s+/g,' ').trim();if(d)it.desc_cliente=d;}
+  _cotSel={osId,i};
+  document.querySelectorAll('#cad-itens-body tr').forEach(r=>r.style.background='');
+  const row=document.getElementById('cad-row-'+i);if(row)row.style.background='rgba(99,102,241,.14)';
+  document.getElementById('cot-descs-tit').innerHTML='📝 Descrições do item: <span style="color:var(--text)">'+catEsc(it.descricao||'Item')+'</span>';
+  const m={'cot-d-cliente':'desc_cliente','cot-d-compra':'desc_compra','cot-d-interna':'desc_interna'};
+  for(const id in m){const e=document.getElementById(id);e.value=it[m[id]]||'';e.disabled=false;e.readOnly=!pode;}
+}
+function setCotDesc(campo,val){
+  if(!_cotSel)return;const os=state.ordens.find(o=>o.id===_cotSel.osId);
+  if(!os||!podeEtapa(os)||!os.cad_itens[_cotSel.i])return;
+  os.cad_itens[_cotSel.i][campo]=val;persistCadDebounced(os.id);
+}
 let _idesc=null;
 function toggleCadNota(osId,i){abrirDescItem(osId,i);}
 function abrirDescItem(osId,i){
