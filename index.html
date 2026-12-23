@@ -269,6 +269,24 @@ select option{background:var(--surface2)}
 .anit{display:grid;grid-template-columns:minmax(120px,1.2fr) 1.5fr auto;gap:12px;align-items:center;font-size:12px;padding:8px 0;border-top:1px solid var(--border)}
 .anit:first-of-type{border-top:0}
 @media(max-width:1024px){.ankpis{grid-template-columns:repeat(2,1fr)}.anit{grid-template-columns:1fr}}
+
+.dhero{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;background:linear-gradient(120deg,rgba(99,102,241,.22),rgba(16,185,129,.10) 70%,transparent);border:1px solid var(--border);border-radius:16px;padding:20px 24px;margin-bottom:14px}
+.dhero h2{font-size:20px;margin:0 0 4px}.dhero p{margin:0;font-size:13px;color:var(--muted)}
+.dpipe{display:grid;grid-template-columns:repeat(5,1fr);gap:0;margin-bottom:14px;background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.dstep{padding:16px 18px;cursor:pointer;position:relative;border-right:1px solid var(--border);transition:background .15s}
+.dstep:last-child{border-right:0}.dstep:hover{background:rgba(255,255,255,.04)}
+.dstep .n{font-size:28px;font-weight:700;line-height:1}.dstep .l{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-top:6px}
+.dstep .v{font-size:11px;color:var(--muted);margin-top:3px}.dstep i{position:absolute;left:0;right:0;bottom:0;height:3px}
+.dkpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:14px}
+.dk{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 18px;cursor:pointer}
+.dk .l{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}.dk .v{font-size:22px;font-weight:700;margin-top:6px}.dk .s{font-size:11px;color:var(--muted);margin-top:4px}
+.dnx{display:flex;gap:14px;align-items:center;padding:10px 0;border-top:1px solid var(--border);cursor:pointer}
+.dnx:first-child{border-top:0;padding-top:0}
+.ddate{width:50px;text-align:center;border-radius:10px;background:rgba(99,102,241,.14);padding:6px 0;flex:none}
+.ddate b{display:block;font-size:18px;line-height:1.1}.ddate span{font-size:10px;text-transform:uppercase;color:var(--muted)}
+.dal{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;margin-bottom:8px;font-size:12px;cursor:pointer}
+.dal.r{background:rgba(239,68,68,.10)}.dal.y{background:rgba(245,158,11,.10)}.dal.g{background:rgba(16,185,129,.10)}
+@media(max-width:1024px){.dpipe{grid-template-columns:repeat(2,1fr)}.dkpis{grid-template-columns:repeat(2,1fr)}}
 .analise-panel{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}
 .analise-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px}
 .analise-card h3{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:12px}
@@ -437,19 +455,17 @@ select option{background:var(--surface2)}
 
       <!-- DASHBOARD -->
       <div class="screen active" id="screen-dashboard">
-        <div class="stats-row">
-          <div class="stat-card"><div class="stat-label"><span class="stat-dot" style="background:#94a3b8"></span>Em Cadastramento</div><div class="stat-value" id="stat-cad">0</div><div class="stat-sub">ordens criadas</div></div>
-          <div class="stat-card"><div class="stat-label"><span class="stat-dot" style="background:var(--warning)"></span>Aguard. Aprovação</div><div class="stat-value" id="stat-aguard">0</div><div class="stat-sub">pendentes</div></div>
-          <div class="stat-card"><div class="stat-label"><span class="stat-dot" style="background:var(--info)"></span>Em Cotação</div><div class="stat-value" id="stat-cotacao">0</div><div class="stat-sub">em processo</div></div>
-          <div class="stat-card"><div class="stat-label"><span class="stat-dot" style="background:var(--success)"></span>Finalizados no Mês</div><div class="stat-value" id="stat-final">0</div><div class="stat-sub" id="stat-faturado">R$ 0 faturados</div></div>
+        <div class="dhero" id="d-hero"></div>
+        <div class="dpipe" id="d-pipe"></div>
+        <div class="dkpis" id="d-kpis"></div>
+        <div class="rgrid2">
+          <div class="rcard"><h3 class="rtit">📅 Próximos eventos</h3><div id="d-next"></div></div>
+          <div class="rcard"><h3 class="rtit">🚨 Precisa de atenção</h3><div id="d-alerts"></div></div>
         </div>
-        <div class="chart-card" style="margin-bottom:20px">
-          <h3>👥 Carga por Responsável</h3>
-          <div id="dash-workload"></div>
-        </div>
+        <div class="rcard" style="margin-bottom:14px"><h3 class="rtit">👥 Carga por responsável</h3><div id="dash-workload"></div></div>
         <div class="chart-card" style="margin-bottom:20px">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-            <h3 style="margin:0">⏰ OS por Proximidade do Evento</h3>
+            <h3 style="margin:0">⏰ Todas as OS por Proximidade do Evento</h3>
             <select id="prox-filtro-resp" onchange="renderDashboard()" style="font-size:11px;padding:4px 8px;background:var(--surface-2);color:var(--text-primary);border:1px solid var(--border);border-radius:6px;cursor:pointer">
               <option value="">Todos os responsáveis</option>
             </select>
@@ -1790,16 +1806,58 @@ function _closePopup(e){
 }
 
 function renderDashboard(){
-  const counts={};
-  STATUS_FLOW.forEach(s=>{counts[s]=state.ordens.filter(o=>o.status===s).length;});
-  document.getElementById('stat-cad').textContent=counts.EM_CADASTRAMENTO||0;
-  document.getElementById('stat-aguard').textContent=counts.AGUARDANDO_APROVACAO||0;
-  document.getElementById('stat-cotacao').textContent=counts.EM_COTACAO||0;
-  document.getElementById('stat-final').textContent=counts.FINALIZADO||0;
-  const totalFaturado=state.ordens_compra.filter(oc=>oc.status==='CONFIRMADA').reduce((a,oc)=>a+oc.valor,0);
-  document.getElementById('stat-faturado').textContent=brMoney(totalFaturado)+' em OCs';
+  const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+  const ativasOS=state.ordens.filter(o=>o.status!=='FINALIZADO');
+  const hora=new Date().getHours();
+  const saud=hora<12?'Bom dia':hora<18?'Boa tarde':'Boa noite';
+  const nome=(usuarioNome()||'').split(' ')[0];
+  const hoje=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
+  const venc=ativasOS.map(o=>({o,d:diasParaEvento(o)})).filter(x=>x.d!==null);
+  const em7=venc.filter(x=>x.d>=0&&x.d<=7).length;
+  document.getElementById('d-hero').innerHTML=`<div><h2>${saud}, ${esc(nome)} 👋</h2><p>${esc(hoje)} · ${ativasOS.length} OS em andamento${em7?` · <b style="color:#fbbf24">${em7} evento${em7>1?'s':''} nos próximos 7 dias</b>`:''}</p></div>
+    <div style="display:flex;gap:8px"><button class="btn btn-primary btn-sm" onclick="openNovaOS()">＋ Nova OS</button><button class="btn btn-sm" onclick="go('kanban')">🗂️ Abrir Kanban</button></div>`;
 
-  // Status bar chart removido (redundante com Kanban)
+  // Pipeline
+  const cols={EM_CADASTRAMENTO:'#94a3b8',AGUARDANDO_APROVACAO:'#f59e0b',EM_COTACAO:'#3b82f6',APROVADO:'#8b5cf6',EM_PRODUCAO:'#10b981'};
+  document.getElementById('d-pipe').innerHTML=STATUS_FLOW.map(st=>{
+    const l=state.ordens.filter(o=>o.status===st||(st==='EM_PRODUCAO'&&o.status==='FINALIZADO'));
+    const v=l.reduce((a,o)=>a+(Number(o.proposta)||0),0);
+    return`<div class="dstep" onclick="go('kanban')" title="Abrir no Kanban"><div class="n" style="color:${cols[st]}">${l.length}</div><div class="l">${STATUS_LABELS[st]}</div><div class="v">${brMoney(v)}</div><i style="background:${cols[st]}"></i></div>`;
+  }).join('');
+
+  // KPIs
+  const mesAtual=new Date().toISOString().slice(0,7);
+  const finMes=state.ordens.filter(o=>o.status==='FINALIZADO'&&String(o.data||'').slice(0,7)===mesAtual);
+  const ocPend=state.ordens_compra.filter(oc=>oc.status==='PENDENTE');
+  const ocPendV=ocPend.reduce((a,o)=>a+o.valor,0);
+  const emAberto=ativasOS.reduce((a,o)=>a+(Number(o.proposta)||0),0);
+  const atrasados=venc.filter(x=>x.d<0&&['EM_CADASTRAMENTO','AGUARDANDO_APROVACAO','EM_COTACAO'].includes(x.o.status)).length;
+  const kp=[['Propostas em andamento',brMoney(emAberto),ativasOS.length+' OS ativas',"go('kanban')",''],
+    ['Eventos em 7 dias',em7,em7?'prepare a produção':'nenhum evento próximo',"go('ordens')",em7?'#fbbf24':''],
+    ['OCs pendentes',ocPend.length,brMoney(ocPendV)+' a confirmar',"go('compras')",ocPend.length?'#60a5fa':''],
+    ['Finalizadas no mês',finMes.length,brMoney(finMes.reduce((a,o)=>a+(Number(o.proposta)||0),0))+' em propostas',"go('ordens')",'#34d399']];
+  document.getElementById('d-kpis').innerHTML=kp.map(k=>`<div class="dk" onclick="${k[3]}"><div class="l">${k[0]}</div><div class="v" ${k[4]?`style="color:${k[4]}"`:''}>${k[1]}</div><div class="s">${k[2]}</div></div>`).join('');
+
+  // Próximos eventos
+  const prox=venc.filter(x=>x.d>=0).sort((a,b)=>a.d-b.d).slice(0,5);
+  document.getElementById('d-next').innerHTML=prox.map(({o,d})=>{
+    const dt=new Date(o.data+'T00:00:00');
+    const tag=d===0?'<span class="anbadge anb-bad">HOJE</span>':d<=3?`<span class="anbadge anb-bad">em ${d}d</span>`:d<=7?`<span class="anbadge anb-mid">em ${d}d</span>`:`<span class="anbadge anb-ok">em ${d}d</span>`;
+    return`<div class="dnx" onclick="openDetail(${o.id})"><div class="ddate"><b>${dt.getDate()}</b><span>${dt.toLocaleDateString('pt-BR',{month:'short'}).replace('.','')}</span></div>
+      <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(o.titulo)}</div><div style="font-size:11px;color:var(--muted)">${esc(o.numero)} · ${esc(o.cliente||'—')} · ${esc(STATUS_LABELS[o.status])}</div></div>${tag}</div>`;
+  }).join('')||'<div class="rvazio">Nenhum evento agendado</div>';
+
+  // Alertas
+  const al=[];
+  atrasados&&al.push(['r',`⏰ <b>${atrasados}</b> OS com data do evento vencida e ainda em cotação/cadastro`,"go('ordens')"]);
+  venc.filter(x=>x.d>=0&&x.d<=7&&['EM_CADASTRAMENTO','AGUARDANDO_APROVACAO','EM_COTACAO'].includes(x.o.status)).forEach(x=>al.push(['r',`🔥 <b>${esc(x.o.numero)}</b> acontece em ${x.d}d e ainda está em <b>${esc(STATUS_LABELS[x.o.status])}</b>`,`openDetail(${x.o.id})`]));
+  ativasOS.filter(o=>!o.comprador&&['EM_COTACAO','APROVADO'].includes(o.status)).forEach(o=>al.push(['y',`👤 <b>${esc(o.numero)}</b> sem comprador definido`,`openDetail(${o.id})`]));
+  state.ordens.filter(o=>o.status==='AGUARDANDO_APROVACAO').forEach(o=>al.push(['y',`📝 <b>${esc(o.numero)}</b> aguardando aprovação do cliente`,`openDetail(${o.id})`]));
+  ocPend.length&&al.push(['y',`🛒 <b>${ocPend.length}</b> OC${ocPend.length>1?'s':''} pendente${ocPend.length>1?'s':''} de confirmação (${brMoney(ocPendV)})`,"go('compras')"]);
+  const hj=hojeISO();
+  const pv=state.ordens_compra.filter(oc=>oc.status==='ENVIADA_FIN'&&oc.pag_status!=='PAGO'&&oc.data_pagamento&&oc.data_pagamento<hj);
+  pv.length&&al.push(['r',`💸 <b>${pv.length}</b> pagamento${pv.length>1?'s':''} vencido${pv.length>1?'s':''} (${brMoney(pv.reduce((a,o)=>a+o.valor,0))})`,"go('financeiro')"]);
+  document.getElementById('d-alerts').innerHTML=al.slice(0,7).map(a=>`<div class="dal ${a[0]}" onclick="${a[2]}">${a[1]}</div>`).join('')||'<div class="dal g">✅ Tudo em dia. Nenhuma pendência no momento.</div>';
 
   // Workload por responsável (comprador + produtor)
   const wl={};
