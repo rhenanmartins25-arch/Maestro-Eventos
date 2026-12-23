@@ -138,7 +138,38 @@ select option{background:var(--surface2)}
 .pct-good{background:rgba(16,185,129,.15);color:var(--success)}
 .pct-bad{background:rgba(239,68,68,.15);color:var(--danger)}
 .pct-warn{background:rgba(245,158,11,.15);color:var(--warning)}
-.forn-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.forn-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.fkpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.fkpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px}
+.fkpi small{display:block;font-size:11px;color:var(--muted);margin-bottom:2px}
+.fkpi b{font-size:22px;font-weight:700}
+.fkpi.warn{background:rgba(245,158,11,.1);border-color:rgba(245,158,11,.35)}
+.fkpi.warn small,.fkpi.warn b{color:var(--warning)}
+.fchips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.fchip{border:1px solid var(--border);background:transparent;color:var(--muted);border-radius:999px;padding:5px 13px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-family:inherit}
+.fchip:hover{color:var(--text)}
+.fchip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.fchip i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.fcard{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.fcard-top{display:flex;align-items:flex-start;gap:12px}
+.fav{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:none;color:var(--text)}
+.fcard-name{font-size:14px;font-weight:600;line-height:1.25;word-break:break-word}
+.fcard-cnpj{font-size:11px;color:var(--muted);margin-top:2px}
+.fedit{margin-left:auto;background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:8px;width:30px;height:30px;cursor:pointer;flex:none}
+.fedit:hover{color:var(--text);border-color:var(--accent)}
+.ftags{display:flex;flex-wrap:wrap;gap:6px}
+.ftag{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;border-radius:6px;padding:3px 8px;word-break:break-all}
+.ftag.ok{background:rgba(16,185,129,.14);color:var(--success)}
+.ftag.warn{background:rgba(245,158,11,.14);color:var(--warning)}
+.fcontato{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted)}
+.fbanco{font-size:11px;color:var(--muted);line-height:1.5}
+.fitens-btn{display:flex;justify-content:space-between;align-items:center;width:100%;background:transparent;border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 10px;font-size:12px;cursor:pointer;font-family:inherit}
+.fitens-btn:hover{border-color:var(--accent)}
+.fitens-btn small{color:var(--muted)}
+.fitens-list{border-top:1px solid var(--border);padding-top:6px;display:none}
+.fitens-list.open{display:block}
+.fitens-list div{display:flex;justify-content:space-between;font-size:12px;padding:4px 0}
+.fitens-list b{color:var(--accent);font-weight:600}
 .forn-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px}
 .forn-name{font-size:14px;font-weight:600;margin-bottom:4px}
 .forn-info{font-size:12px;color:var(--muted);margin-bottom:3px}
@@ -240,7 +271,7 @@ select option{background:var(--surface2)}
 ::-webkit-scrollbar{width:5px;height:5px}
 ::-webkit-scrollbar-track{background:transparent}
 ::-webkit-scrollbar-thumb{background:var(--border);border-radius:10px}
-@media(max-width:1024px){.stats-row{grid-template-columns:repeat(2,1fr)}.forn-grid{grid-template-columns:repeat(2,1fr)}.analise-panel{grid-template-columns:1fr}}
+@media(max-width:1024px){.stats-row{grid-template-columns:repeat(2,1fr)}.fkpis{grid-template-columns:repeat(2,1fr)}.analise-panel{grid-template-columns:1fr}}
 @media(max-width:768px){.sidebar{display:none}.detail-grid{grid-template-columns:1fr}.form-row{grid-template-columns:1fr}.form-row3{grid-template-columns:1fr}}
 
 .cad-pick{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:220px;max-width:340px;cursor:pointer;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:12px;transition:.15s}
@@ -392,11 +423,14 @@ select option{background:var(--surface2)}
         <div class="section-header">
           <h2>🏢 Fornecedores Homologados</h2>
           <div style="display:flex;gap:8px;align-items:center">
-            <input type="text" id="forn-search" placeholder="🔍 Buscar fornecedor..." style="font-size:12px;padding:6px 12px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);width:220px" oninput="renderFornecedores()">
+            <input type="text" id="forn-search" placeholder="🔍 Nome, CNPJ ou item..." style="font-size:12px;padding:6px 12px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);width:240px" oninput="renderFornecedores()">
             <button class="btn btn-primary btn-sm" onclick="openNovoForn()">＋ Novo Fornecedor</button>
           </div>
         </div>
+        <div class="fkpis" id="forn-kpis"></div>
+        <div class="fchips" id="forn-chips"></div>
         <div class="forn-grid" id="forn-grid"></div>
+        <div id="forn-vazio" style="display:none;color:var(--muted);font-size:13px;padding:16px 0">Nenhum fornecedor encontrado.</div>
       </div>
 
       <!-- LICITAÇÕES -->
@@ -1609,24 +1643,54 @@ function pagInfoHtml(f){
   if(f.pix)l.push(`🔑 PIX: ${f.pix}`);
   return l.map(x=>`<div class="forn-info">${x.replace(/</g,'&lt;')}</div>`).join('');
 }
+let _fornCat='TODOS';const _fornAbertos=new Set();
+const FORN_COR={ALIMENTACAO:'#f97316',AUDIOVISUAL:'#8b5cf6',TRANSPORTE:'#3b82f6',MOBILIARIO:'#eab308',RH:'#10b981'};
+const FORN_NOME_CAT={ALIMENTACAO:'Alimentação',AUDIOVISUAL:'Audiovisual',TRANSPORTE:'Transporte',MOBILIARIO:'Mobiliário',RH:'RH'};
+const fornCor=c=>FORN_COR[c]||'#94a3b8';
+const fornIniciais=n=>{const p=String(n||'?').trim().split(/\s+/);return ((p[0][0]||'')+(p[1]?p[1][0]:(p[0][1]||''))).toUpperCase();};
+function setFornCat(c){_fornCat=c;renderFornecedores();}
+function toggleFornItens(id){_fornAbertos.has(id)?_fornAbertos.delete(id):_fornAbertos.add(id);renderFornecedores();}
 function renderFornecedores(){
-  const q=(document.getElementById('forn-search')?.value||'').toLowerCase();
-  const lista=q?state.fornecedores.filter(f=>f.razao.toLowerCase().includes(q)||f.categoria.toLowerCase().includes(q)||(f.contato||'').toLowerCase().includes(q)):state.fornecedores;
+  const todos=state.fornecedores;
+  const q=(document.getElementById('forn-search')?.value||'').toLowerCase().trim();
+  const comPag=todos.filter(f=>f.forma_pagamento).length;
+  document.getElementById('forn-kpis').innerHTML=
+    `<div class="fkpi"><small>Fornecedores</small><b>${todos.length}</b></div>`+
+    `<div class="fkpi"><small>Itens cadastrados</small><b>${todos.reduce((a,f)=>a+(f.itens||[]).length,0)}</b></div>`+
+    `<div class="fkpi"><small>Com forma de pagamento</small><b>${comPag} de ${todos.length}</b></div>`+
+    `<div class="fkpi ${todos.length-comPag?'warn':''}"><small>Dados de pagamento incompletos</small><b>${todos.length-comPag}</b></div>`;
+  const cats=[...new Set([...Object.keys(FORN_NOME_CAT),...todos.map(f=>f.categoria).filter(Boolean)])];
+  if(_fornCat!=='TODOS'&&!cats.includes(_fornCat))_fornCat='TODOS';
+  document.getElementById('forn-chips').innerHTML=
+    `<button class="fchip ${_fornCat==='TODOS'?'on':''}" onclick="setFornCat('TODOS')">Todos ${todos.length}</button>`+
+    cats.map(c=>{const n=todos.filter(f=>f.categoria===c).length;
+      return `<button class="fchip ${_fornCat===c?'on':''}" onclick="setFornCat('${attrEsc(c)}')"><i style="background:${fornCor(c)}"></i>${catEsc(FORN_NOME_CAT[c]||c)} ${n}</button>`;}).join('');
+  const lista=todos.filter(f=>(_fornCat==='TODOS'||f.categoria===_fornCat)&&(!q||
+    [f.razao,f.cnpj,f.contato,f.categoria,...(f.itens||[]).map(i=>i.nome)].join(' ').toLowerCase().includes(q)));
+  document.getElementById('forn-vazio').style.display=lista.length?'none':'block';
   document.getElementById('forn-grid').innerHTML=lista.map(f=>{
-    const itensHtml=(f.itens||[]).map(it=>`
-      <div class="item-row"><span>${it.nome}</span><span style="font-weight:600;color:var(--accent)">${brMoney(it.custo)}</span></div>`).join('');
-    return`
-      <div class="forn-card">
-        <span class="cat-pill cat-${f.categoria}">${f.categoria}</span>
-        <div class="forn-name">${f.razao}</div>
-        <div class="forn-info">📄 ${f.cnpj}</div>
-        <div class="forn-info">👤 ${f.contato||'—'}</div>
-        <div class="forn-info">📞 ${f.telefone||'—'}</div>
-        <div class="forn-info">✉️ ${f.email||'—'}</div>
-        ${pagInfoHtml(f)}
-        ${itensHtml?`<div class="itens-list">${itensHtml}</div>`:''}
-        <div style="margin-top:10px"><button class="btn btn-ghost btn-sm" onclick="editarForn(${f.id})">✏️ Editar</button></div>
-      </div>`;
+    const cor=fornCor(f.categoria);
+    const tagPag=f.forma_pagamento
+      ?`<span class="ftag ok">✔ ${FORMA_PAG_LABEL[f.forma_pagamento]||f.forma_pagamento}${f.pix&&f.forma_pagamento==='PIX'?' · '+catEsc(f.pix):''}</span>`
+      :'<span class="ftag warn">⚠ Sem dados de pagamento</span>';
+    const banco=[f.banco,f.agencia&&('Ag. '+f.agencia),f.conta&&('C/C '+f.conta)].filter(Boolean).join(' · ');
+    const extra=[banco&&('🏦 '+catEsc(banco)),(f.pix&&f.forma_pagamento!=='PIX')&&('🔑 PIX: '+catEsc(f.pix))].filter(Boolean).join('<br>');
+    const its=f.itens||[];
+    const custos=its.map(i=>Number(i.custo)||0);
+    const faixa=its.length?`a partir de ${brMoney(Math.min(...custos))}`:'';
+    const aberto=_fornAbertos.has(f.id);
+    return`<div class="fcard">
+      <div class="fcard-top">
+        <div class="fav" style="background:${cor}2e">${catEsc(fornIniciais(f.razao))}</div>
+        <div style="min-width:0"><div class="fcard-name">${catEsc(f.razao)}</div><div class="fcard-cnpj">${catEsc(f.cnpj||'')}</div></div>
+        <button class="fedit" title="Editar fornecedor" onclick="editarForn(${f.id})">✏️</button>
+      </div>
+      <div class="ftags"><span class="ftag" style="background:${cor}24"><i style="width:7px;height:7px;border-radius:50%;background:${cor};display:inline-block"></i>${catEsc(FORN_NOME_CAT[f.categoria]||f.categoria||'—')}</span>${tagPag}</div>
+      <div class="fcontato"><span>👤 ${catEsc(f.contato||'—')}</span><span>📞 ${catEsc(f.telefone||'—')}</span><span>✉️ ${catEsc(f.email||'—')}</span></div>
+      ${extra?`<div class="fbanco">${extra}</div>`:''}
+      <button class="fitens-btn" onclick="toggleFornItens(${f.id})"><span>📋 ${its.length} ${its.length===1?'item':'itens'} <small>${faixa?'· '+faixa:''}</small></span><span>${aberto?'▴':'▾'}</span></button>
+      <div class="fitens-list ${aberto?'open':''}">${its.map(i=>`<div><span>${catEsc(i.nome)}</span><b>${brMoney(i.custo)}</b></div>`).join('')}</div>
+    </div>`;
   }).join('');
 }
 
