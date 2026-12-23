@@ -762,18 +762,18 @@ select option{background:var(--surface2)}
           <h3 style="margin:0">📝 Cadastramento de Itens</h3>
           <button class="btn btn-ghost btn-sm" id="cad-add-btn" onclick="addCadItem()">＋ Adicionar Item</button>
         </div>
+        <div id="cot-descs" style="display:none;position:sticky;top:0;z-index:6;margin-bottom:12px;padding:12px;background:var(--surface);box-shadow:0 6px 14px rgba(0,0,0,.35);border:1px solid var(--border);border-radius:10px">
+          <div id="cot-descs-tit" style="font-size:12px;font-weight:600;margin-bottom:10px;color:var(--muted)">📝 Clique em um item da tabela para ver e editar as descrições</div>
+          <div style="display:flex;gap:12px">
+            <div style="flex:1;min-width:0"><div style="font-size:11px;font-weight:600;color:#818cf8;margin-bottom:4px">Descrição Cliente</div><textarea id="cot-d-cliente" rows="3" class="form-control" style="width:100%;font-size:12px;resize:vertical" disabled oninput="setCotDesc('desc_cliente',this.value)"></textarea></div>
+            <div style="flex:1;min-width:0"><div style="font-size:11px;font-weight:600;color:#34d399;margin-bottom:4px">Descrição Compra</div><textarea id="cot-d-compra" rows="3" class="form-control" style="width:100%;font-size:12px;resize:vertical" disabled oninput="setCotDesc('desc_compra',this.value)"></textarea></div>
+            <div style="flex:1;min-width:0"><div style="font-size:11px;font-weight:600;color:#fbbf24;margin-bottom:4px">Descrição Interna</div><textarea id="cot-d-interna" rows="3" class="form-control" style="width:100%;font-size:12px;resize:vertical" disabled oninput="setCotDesc('desc_interna',this.value)"></textarea></div>
+          </div>
+        </div>
         <div style="overflow-x:auto"><table style="width:100%;font-size:12px">
           <thead id="cad-itens-head"><tr><th>Categoria</th><th>Item / Descrição</th><th>Qtd</th><th>Diária</th><th>Unitário (R$)</th><th>Total</th><th></th></tr></thead>
           <tbody id="cad-itens-body"></tbody>
         </table></div>
-        <div id="cot-descs" style="display:none;margin-top:12px;padding:14px;background:rgba(99,102,241,.06);border:1px solid var(--border);border-radius:10px">
-          <div id="cot-descs-tit" style="font-size:12px;font-weight:600;margin-bottom:10px;color:var(--muted)">📝 Clique em um item da tabela para ver e editar as descrições</div>
-          <div style="display:flex;gap:12px">
-            <div style="flex:1;min-width:0"><div style="font-size:11px;font-weight:600;color:#818cf8;margin-bottom:4px">Descrição Cliente</div><textarea id="cot-d-cliente" rows="5" class="form-control" style="width:100%;font-size:12px;resize:vertical" disabled oninput="setCotDesc('desc_cliente',this.value)"></textarea></div>
-            <div style="flex:1;min-width:0"><div style="font-size:11px;font-weight:600;color:#34d399;margin-bottom:4px">Descrição Compra</div><textarea id="cot-d-compra" rows="5" class="form-control" style="width:100%;font-size:12px;resize:vertical" disabled oninput="setCotDesc('desc_compra',this.value)"></textarea></div>
-            <div style="flex:1;min-width:0"><div style="font-size:11px;font-weight:600;color:#fbbf24;margin-bottom:4px">Descrição Interna</div><textarea id="cot-d-interna" rows="5" class="form-control" style="width:100%;font-size:12px;resize:vertical" disabled oninput="setCotDesc('desc_interna',this.value)"></textarea></div>
-          </div>
-        </div>
         <div id="cad-total-bar" style="display:flex;justify-content:flex-end;align-items:center;gap:14px;margin-top:10px;padding:10px 14px;background:rgba(99,102,241,.10);border:1px solid var(--border);border-radius:8px;font-size:13px"></div>
         <div id="cad-itens-note" style="font-size:11px;color:var(--muted);margin-top:8px;font-style:italic">* Estes itens serão usados na Proposta Inicial. Após gerar a proposta, as OCs podem ser criadas normalmente.</div>
       </div>
