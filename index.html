@@ -139,6 +139,9 @@ select option{background:var(--surface2)}
 .pct-bad{background:rgba(239,68,68,.15);color:var(--danger)}
 .pct-warn{background:rgba(245,158,11,.15);color:var(--warning)}
 .forn-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.ftabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:18px}
+.ftab{background:none;border:none;border-bottom:2px solid transparent;color:var(--muted);padding:10px 18px;cursor:pointer;font-size:13px;font-weight:600;font-family:inherit;margin-bottom:-1px}
+.ftab:hover{color:var(--text)}.ftab.on{color:var(--accent);border-bottom-color:var(--accent)}
 .pkpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
 .pk{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--border);border-radius:12px;padding:14px 16px}
 .pk small{display:block;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
@@ -350,6 +353,7 @@ select option{background:var(--surface2)}
       <div class="nav-item" onclick="go('usuarios')"><span class="ico">👤</span> Usuários</div>
       <div class="nav-section restricted">🔒 Financeiro</div>
       <div class="nav-item restricted-item" onclick="go('financeiro')"><span class="ico">💰</span> Financeiro</div>
+      <div class="nav-item restricted-item" onclick="go('afaturar')"><span class="ico">🧾</span> A Faturar</div>
       <div class="nav-item restricted-item" onclick="go('compras')"><span class="ico">🛒</span> Compras / OC</div>
       <div class="nav-item restricted-item" onclick="go('analise')"><span class="ico">📈</span> Análise de Lucro</div>
     </nav>
@@ -527,6 +531,27 @@ select option{background:var(--surface2)}
 
       <!-- FINANCEIRO -->
       <div class="screen" id="screen-financeiro">
+        <div class="section-header"><h2>💰 Financeiro</h2></div>
+        <div class="ftabs">
+          <button class="ftab" id="ftab-rec" onclick="finTab('rec')">📥 Recebimento</button>
+          <button class="ftab on" id="ftab-pag" onclick="finTab('pag')">💸 Pagamento</button>
+          <button class="ftab" id="ftab-res" onclick="finTab('res')">📊 Resumo</button>
+        </div>
+        <div id="fin-pane-rec" style="display:none">
+        <div class="section-header" style="flex-wrap:wrap;gap:10px">
+          <h2>📥 Recebimento <span style="font-size:11px;color:var(--muted);font-weight:400">— notas fiscais emitidas aos clientes (OS finalizadas no Kanban)</span></h2>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span style="font-size:12px;color:var(--muted)">Data do evento:</span>
+            <select id="rec-periodo" onchange="renderRecebimento()" style="width:auto"><option value="todos">Todo o período</option><option value="mes">Este mês</option><option value="passado">Mês passado</option><option value="ano">Este ano</option></select>
+            <input type="text" id="rec-busca" placeholder="🔍 Buscar cliente, OS ou evento..." oninput="renderRecebimento()" style="font-size:12px;padding:7px 12px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);width:250px">
+          </div>
+        </div>
+        <div class="stats-row" id="rec-kpis"></div>
+        <div class="table-wrap" style="margin-bottom:20px"><table>
+          <thead><tr><th>OS</th><th>Cliente</th><th>Evento</th><th>NF emitida em</th><th>Valor faturado</th><th>Custo</th><th>Resultado</th><th>Margem bruta</th></tr></thead>
+          <tbody id="fin-faturado"></tbody></table></div>
+        </div>
+        <div id="fin-pane-pag">
         <div class="section-header" style="flex-wrap:wrap;gap:10px">
           <h2>💸 Pagamentos</h2>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -535,12 +560,16 @@ select option{background:var(--surface2)}
             <input type="text" id="pag-busca" placeholder="🔍 Buscar OS, evento ou beneficiário..." oninput="renderPagamentos()" style="font-size:12px;padding:7px 12px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);width:270px">
           </div>
         </div>
+        <div id="pag-hint" style="font-size:12px;color:var(--muted);margin-bottom:10px"></div>
         <div class="pkpis" id="pag-kpis"></div>
         <div class="pchips" id="pag-chips"></div>
         <div id="pag-bulk" class="pbulk" style="display:none"></div>
         <div class="table-wrap" style="margin-bottom:28px"><table class="ptab">
           <thead><tr><th style="width:34px"><input type="checkbox" id="pag-all" onclick="pagSelTodos(this.checked)" title="Selecionar todos"></th><th>Vencimento</th><th>Beneficiário</th><th>OS / Evento</th><th>Empresa</th><th>Chave PIX</th><th>Valor</th><th>Parcelas</th><th>Situação</th></tr></thead>
           <tbody id="pag-body"></tbody></table></div>
+        
+        </div>
+        <div id="fin-pane-res" style="display:none">
         <div class="section-header">
           <h2>💰 Visão financeira</h2>
           <div style="display:flex;align-items:center;gap:8px"><span style="font-size:12px;color:var(--muted)">Data do evento:</span>
@@ -556,18 +585,23 @@ select option{background:var(--surface2)}
           </div>
           <div id="fin-mensal"></div>
         </div>
-        <div class="section-header"><h2>🧾 A faturar <span style="font-size:11px;color:var(--muted);font-weight:400">— OS finalizadas aguardando NF</span></h2></div>
-        <div class="table-wrap" style="margin-bottom:20px"><table>
-          <thead><tr><th>OS</th><th>Cliente</th><th>Evento</th><th>Proposta</th><th>Custo</th><th>Resultado</th><th>Margem bruta</th><th></th></tr></thead>
-          <tbody id="fin-afaturar"></tbody></table></div>
-        <div class="section-header"><h2>✅ NF emitidas</h2></div>
-        <div class="table-wrap" style="margin-bottom:20px"><table>
-          <thead><tr><th>OS</th><th>Cliente</th><th>Evento</th><th>Faturado</th><th>Custo</th><th>Resultado</th><th>Margem bruta</th></tr></thead>
-          <tbody id="fin-faturado"></tbody></table></div>
         <div class="section-header"><h2>🏢 Compras por fornecedor</h2></div>
         <div class="table-wrap"><table>
           <thead><tr><th>Fornecedor</th><th>OCs</th><th>Confirmadas</th><th>Pendentes</th><th>Total</th></tr></thead>
           <tbody id="fin-fornecedores"></tbody></table></div>
+        </div>
+      </div>
+
+      <div class="screen" id="screen-afaturar">
+        <div class="section-header" style="flex-wrap:wrap;gap:10px">
+          <h2>🧾 A faturar <span style="font-size:11px;color:var(--muted);font-weight:400">— OS finalizadas aguardando emissão da NF</span></h2>
+          <div style="display:flex;align-items:center;gap:8px"><span style="font-size:12px;color:var(--muted)">Data do evento:</span>
+            <select id="fat-periodo" onchange="renderAFaturar()" style="width:auto"><option value="todos">Todo o período</option><option value="mes">Este mês</option><option value="passado">Mês passado</option><option value="ano">Este ano</option></select></div>
+        </div>
+        <div class="stats-row" id="fat-kpis"></div>
+        <div class="table-wrap" style="margin-bottom:20px"><table>
+          <thead><tr><th>OS</th><th>Cliente</th><th>Evento</th><th>Proposta</th><th>Custo</th><th>Resultado</th><th>Margem bruta</th><th></th></tr></thead>
+          <tbody id="fin-afaturar"></tbody></table></div>
       </div>
 
       <!-- USUÁRIOS -->
@@ -1021,10 +1055,10 @@ const ADM='administrador',PROD='produtor',COMP='comprador',FIN='financeiro';
 // >>> Ajuste aqui quem pode o quê (a regra de gravação no banco está em maestro_auth.sql) <<<
 const PERMISSOES={
   telas:{
-    administrador:['dashboard','kanban','ordens','fornecedores','licitacoes','compras','analise','financeiro','usuarios'],
+    administrador:['dashboard','kanban','ordens','fornecedores','licitacoes','compras','analise','financeiro','afaturar','usuarios'],
     produtor:['dashboard','kanban','ordens','licitacoes'],
     comprador:['dashboard','kanban','ordens','fornecedores','licitacoes','compras'],
-    financeiro:['dashboard','kanban','ordens','compras','analise','financeiro']
+    financeiro:['dashboard','kanban','ordens','compras','analise','financeiro','afaturar']
   },
   acoes:{
     criarOS:[ADM,PROD], editarCad:[ADM,PROD], gerarProposta:[ADM,PROD,COMP,FIN], anexarProposta:[ADM,PROD],
@@ -1316,11 +1350,7 @@ function renderFinanceiro(){
   const pct=x=>x.margem===null?'<span style="color:var(--muted)">—</span>':pctPill(x.margem.toFixed(1));
   const vazio=(n,t)=>`<tr><td colspan="${n}" style="color:var(--muted);font-size:12px">${t}</td></tr>`;
   const ord=(a,b)=>(b.os.data||'').localeCompare(a.os.data||'');
-  document.getElementById('fin-afaturar').innerHTML=afaturar.length===0?vazio(8,'Nenhuma OS aguardando faturamento.')
-    :afaturar.sort(ord).map(x=>`<tr>${celOS(x)}<td>${brMoney(x.proposta)}</td><td>${brMoney(x.custo)}</td><td>${brMoney(x.resultado)}</td><td>${pct(x)}</td><td><button class="btn btn-success btn-sm" onclick="gerarNF(${x.os.id})">🧾 Gerar NF</button></td></tr>`).join('');
-  document.getElementById('fin-faturado').innerHTML=faturado.length===0?vazio(7,'Nenhuma NF emitida no período.')
-    :faturado.sort(ord).map(x=>`<tr>${celOS(x)}<td>${brMoney(x.proposta)}</td><td>${brMoney(x.custo)}</td><td>${brMoney(x.resultado)}</td><td>${pct(x)}</td></tr>`).join('');
-
+  renderRecebimento();
   renderPagamentos();
 
   // compras por fornecedor (OCs das OS do período)
@@ -1334,13 +1364,60 @@ function renderFinanceiro(){
     :fl.map(([n,f])=>`<tr><td><b>${n}</b></td><td>${f.n}</td><td>${brMoney(f.conf)}</td><td>${brMoney(f.pend)}</td><td><b>${brMoney(f.conf+f.pend)}</b></td></tr>`).join('');
 }
 
+// ══════════ Abas do Financeiro, Recebimento e A Faturar ══════════
+let _finTab='pag';
+function finTab(t){
+  _finTab=t;
+  ['rec','pag','res'].forEach(k=>{
+    document.getElementById('fin-pane-'+k).style.display=k===t?'block':'none';
+    document.getElementById('ftab-'+k).classList.toggle('on',k===t);
+  });
+  renderFinanceiro();
+}
+const _celOS=x=>`<td><a style="color:var(--accent);cursor:pointer;font-weight:600" onclick="openDetail(${x.os.id})">${catEsc(x.os.numero)}</a><div style="font-size:11px;color:var(--muted)">${catEsc(x.os.titulo)}</div></td><td>${catEsc(x.os.cliente||'—')}</td><td>${fmtDate(x.os.data)}</td>`;
+const _pctMargem=x=>x.margem===null?'<span style="color:var(--muted)">—</span>':pctPill(x.margem.toFixed(1));
+function renderRecebimento(){
+  if(!document.getElementById('fin-faturado'))return;
+  const [ini,fim]=finIntervalo(document.getElementById('rec-periodo').value);
+  const q=(document.getElementById('rec-busca').value||'').toLowerCase().trim();
+  const lista=state.ordens.filter(o=>o.status==='FINALIZADO'&&(!ini||(o.data>=ini&&o.data<=fim))&&(!q||[o.cliente,o.numero,o.titulo].join(' ').toLowerCase().includes(q))).map(finLinha)
+    .sort((a,b)=>(b.os.data||'').localeCompare(a.os.data||''));
+  const t=k=>lista.reduce((a,x)=>a+x[k],0);
+  const clientes=new Set(lista.map(x=>x.os.cliente||'—')).size;
+  document.getElementById('rec-kpis').innerHTML=
+    finStat('Total faturado',brMoney(t('proposta')),lista.length+' NF(s) emitida(s)')+
+    finStat('Clientes',String(clientes),'com NF emitida')+
+    finStat('Custo (OCs)',brMoney(t('custo')),'Das OS faturadas')+
+    finStat('Resultado',brMoney(t('resultado')),'Após custo e imposto');
+  const nfData=os=>{const l=[...(os.logs||[])].reverse().find(x=>/^NF emitida/.test(x.acao||''));return l?l.dt:'—';};
+  document.getElementById('fin-faturado').innerHTML=lista.length===0
+    ?'<tr><td colspan="8" style="color:var(--muted);font-size:12px">Nenhuma NF emitida no período.</td></tr>'
+    :lista.map(x=>`<tr>${_celOS(x)}<td style="font-size:12px;color:var(--muted)">${catEsc(nfData(x.os))}</td><td><b>${brMoney(x.proposta)}</b></td><td>${brMoney(x.custo)}</td><td>${brMoney(x.resultado)}</td><td>${_pctMargem(x)}</td></tr>`).join('');
+}
+function renderAFaturar(){
+  if(!document.getElementById('fin-afaturar')||!podeTela('afaturar'))return;
+  const [ini,fim]=finIntervalo(document.getElementById('fat-periodo').value);
+  const lista=state.ordens.filter(o=>o.status==='EM_PRODUCAO'&&(!ini||(o.data>=ini&&o.data<=fim))).map(finLinha)
+    .sort((a,b)=>(b.os.data||'').localeCompare(a.os.data||''));
+  const t=k=>lista.reduce((a,x)=>a+x[k],0);
+  document.getElementById('fat-kpis').innerHTML=
+    finStat('OS aguardando NF',String(lista.length),'Finalizadas no Kanban')+
+    finStat('Valor a faturar',brMoney(t('proposta')),'Soma das propostas')+
+    finStat('Custo (OCs)',brMoney(t('custo')),'Das OS a faturar')+
+    finStat('Resultado previsto',brMoney(t('resultado')),'Após custo e imposto');
+  document.getElementById('fin-afaturar').innerHTML=lista.length===0
+    ?'<tr><td colspan="8" style="color:var(--muted);font-size:12px">Nenhuma OS aguardando faturamento.</td></tr>'
+    :lista.map(x=>`<tr>${_celOS(x)}<td>${brMoney(x.proposta)}</td><td>${brMoney(x.custo)}</td><td>${brMoney(x.resultado)}</td><td>${_pctMargem(x)}</td><td><button class="btn btn-success btn-sm" onclick="gerarNF(${x.os.id})">🧾 Gerar NF</button></td></tr>`).join('');
+}
+
 // ══════════ Pagamentos (OCs enviadas ao Financeiro) ══════════
 let _pagFiltro='TODOS';const _pagSel=new Set();
 const hojeISO=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const diasEntre=(a,b)=>Math.round((new Date(a+'T00:00:00')-new Date(b+'T00:00:00'))/86400000);
 const MESES_LONGO=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const OS_FINALIZADAS=['EM_PRODUCAO','FINALIZADO'];
 function pagLista(){
-  return state.ordens_compra.filter(oc=>oc.status==='ENVIADA_FIN'&&oc.data_pagamento).map(oc=>{
+  return state.ordens_compra.filter(oc=>oc.status==='ENVIADA_FIN'&&oc.data_pagamento&&OS_FINALIZADAS.includes((state.ordens.find(o=>o.id===oc.os_id)||{}).status)).map(oc=>{
     const os=state.ordens.find(o=>o.id===oc.os_id)||{};
     const f=state.fornecedores.find(x=>x.razao===oc.fornecedor)||{};
     return {oc,os,f,pix:f.pix||'',pago:oc.pag_status==='PAGO',venc:oc.data_pagamento};
@@ -1351,6 +1428,8 @@ function renderPagamentos(){
   if(!document.getElementById('pag-body'))return;
   const hoje=hojeISO(),anoAtual=+hoje.slice(0,4),mesAtual=+hoje.slice(5,7);
   const todos=pagLista();
+  const retidas=state.ordens_compra.filter(oc=>oc.status==='ENVIADA_FIN'&&!OS_FINALIZADAS.includes((state.ordens.find(o=>o.id===oc.os_id)||{}).status)).length;
+  document.getElementById('pag-hint').textContent=retidas?`ℹ️ ${retidas} OC(s) enviada(s) ao Financeiro aparecem aqui quando a OS chegar em Finalizado no Kanban.`:'Mostra as NFs de fornecedores enviadas nas OS da coluna Finalizado do Kanban.';
   const selAno=document.getElementById('pag-ano'),selMes=document.getElementById('pag-mes');
   if(!selAno.options.length){
     const anos=[...new Set([anoAtual,...todos.map(x=>+x.venc.slice(0,4))])].sort();
@@ -1574,7 +1653,7 @@ function calcOSLucro(os){
 // ══════════════════════════
 //  NAVEGAÇÃO
 // ══════════════════════════
-const PAGE_TITLES={dashboard:'Dashboard',kanban:'Visão Kanban',ordens:'Ordens de Serviço',compras:'🔒 Compras & OC',fornecedores:'Fornecedores Homologados',licitacoes:'Contratos Licitatórios',analise:'🔒 Análise de Lucro',financeiro:'💰 Financeiro',usuarios:'Usuários e Perfis'};
+const PAGE_TITLES={dashboard:'Dashboard',kanban:'Visão Kanban',ordens:'Ordens de Serviço',compras:'🔒 Compras & OC',fornecedores:'Fornecedores Homologados',licitacoes:'Contratos Licitatórios',analise:'🔒 Análise de Lucro',financeiro:'💰 Financeiro',afaturar:'🧾 A Faturar',usuarios:'Usuários e Perfis'};
 
 function go(screen){
   if(currentUser&&!podeTela(screen)){showToast('🔒 Sem permissão para esta tela','var(--danger)');return;}
@@ -1587,7 +1666,7 @@ function go(screen){
 }
 
 function render(screen){
-  const map={dashboard:renderDashboard,kanban:renderKanban,ordens:renderOrdens,compras:renderCompras,fornecedores:renderFornecedores,licitacoes:renderLicitacoes,analise:renderAnalise,financeiro:renderFinanceiro,usuarios:renderUsuarios};
+  const map={dashboard:renderDashboard,kanban:renderKanban,ordens:renderOrdens,compras:renderCompras,fornecedores:renderFornecedores,licitacoes:renderLicitacoes,analise:renderAnalise,financeiro:renderFinanceiro,afaturar:renderAFaturar,usuarios:renderUsuarios};
   map[screen]?.();
 }
 
@@ -2927,7 +3006,7 @@ function voltarStatus(id){
   closeModal('modal-os-detail');
   showToast(`↩️ Status → ${STATUS_LABELS[novoStatus]}`,'var(--warning)');
   renderDashboard();renderKanban();renderOrdens();
-  try{renderFinanceiro();}catch(e){}
+  try{renderFinanceiro();renderAFaturar();}catch(e){}
 }
 
 // ══════════════════════════
@@ -3213,6 +3292,7 @@ function gerarNF(id){
   showToast('🧾 NF emitida e enviada ao Financeiro!','var(--success)');
   renderDashboard();renderKanban();renderOrdens();
   if(document.getElementById('screen-financeiro').classList.contains('active'))renderFinanceiro();
+  if(document.getElementById('screen-afaturar').classList.contains('active'))renderAFaturar();
 }
 
 // ── Enviar OC ao Financeiro ──
