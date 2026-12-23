@@ -2951,7 +2951,12 @@ function cadDescInput(osId,i,val){
   if(!podeEtapa(os)||!can('editarCad'))return;
   it.descricao=val;
   const m=cadItensDaSecao(os,it.categoria).find(x=>x.rotulo===val);
-  if(m){it.unit=m.unit;it.valor_ata=m.unit;showToast('✅ Valor unitário da licitação: '+brMoney(m.unit));}
+  if(m){it.unit=m.unit;it.valor_ata=m.unit;
+    const det=(licInfoDoItem(os,it).det||'').replace(/\s+/g,' ').trim();
+    it.desc_cliente=det;                       // vem da descrição da proposta/licitação; compra e interna ficam manuais
+    const nt=document.getElementById('cad-nota-'+i);if(nt)nt.remove();
+    const nb=document.getElementById('cad-nbtn-'+i);if(nb){nb.style.color=det?'var(--accent)':'';nb.style.borderColor=det?'var(--accent)':'';}
+    showToast('✅ Valor unitário da licitação: '+brMoney(m.unit)+(det?' · descrição do cliente preenchida':''));}
   else if(cadTrava(os,it.categoria)){it.unit=0;delete it.valor_ata;}
   else{persistCadDebounced(osId);return;}
   const u=document.getElementById('cad-unit-'+i);if(u)u.value=it.unit||'';
@@ -3438,7 +3443,7 @@ async function gerarPropostaPDF(os,tipo,modo){
     g.itens.forEach(it=>{
       seq++;const inf=licInfoDoItem(os,it);const t=cadTotal(it);sub+=t;total+=t;
       body.push([{content:String(inf.num!=null&&inf.num!==''?inf.num:seq),_z:seq%2===0},
-        {content:'',_nome:pdfTxt(it.descricao||'-'),_det:modo==='resumida'?'':pdfTxt(((it.desc_cliente||'').trim()||(inf.det||'')).replace(/\s+/g,' ').trim().slice(0,170)+((((it.desc_cliente||'').trim()||(inf.det||'')).length>170)?'...':''))},
+        {content:'',_nome:pdfTxt(it.descricao||'-'),_full:!!(it.desc_cliente||'').trim(),_det:modo==='resumida'?'':(()=>{const t=pdfTxt(((it.desc_cliente||'').trim()||(inf.det||'')).replace(/\s+/g,' ').trim());return (it.desc_cliente||'').trim()?t:t.slice(0,170)+(t.length>170?'...':'');})()},
         brQtd(it.qtd||1),brQtd(it.dias||1),brl(it.unit),brl(t)]);
     });
     body.push([{content:'Subtotal '+pdfTxt(secCurta(g.nome)),colSpan:5,styles:{halign:'right',fontStyle:'italic',textColor:CINZA,fontSize:7.6}},{content:brl(sub),styles:{fontStyle:'bold',textColor:CINZA,fontSize:7.8,halign:'right'}}]);
@@ -3454,7 +3459,7 @@ async function gerarPropostaPDF(os,tipo,modo){
       if(d.section==='head'&&d.column.index>=2)d.cell.styles.halign='right';
       if(d.section==='body'&&d.column.index===1&&d.cell.raw&&d.cell.raw._nome!==undefined){
         const w=(UW-107)-4,nl=doc.setFont('helvetica','bold').setFontSize(8.4).splitTextToSize(d.cell.raw._nome,w);
-        const dl=d.cell.raw._det?doc.setFont('helvetica','normal').setFontSize(7).splitTextToSize(d.cell.raw._det,w).slice(0,3):[];
+        const dl=d.cell.raw._det?doc.setFont('helvetica','normal').setFontSize(7).splitTextToSize(d.cell.raw._det,w).slice(0,d.cell.raw._full?40:3):[];
         d.cell.raw._nl=nl;d.cell.raw._dl=dl;
         d.cell.text=[''];d.cell.styles.minCellHeight=3.6+nl.length*3.7+dl.length*3.1;
       }
