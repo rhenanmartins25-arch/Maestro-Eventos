@@ -139,6 +139,29 @@ select option{background:var(--surface2)}
 .pct-bad{background:rgba(239,68,68,.15);color:var(--danger)}
 .pct-warn{background:rgba(245,158,11,.15);color:var(--warning)}
 .forn-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.pkpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+.pk{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--border);border-radius:12px;padding:14px 16px}
+.pk small{display:block;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.pk b{font-size:24px;font-weight:700;display:block;margin-bottom:8px}
+.pk span{display:inline-block;font-size:11px;font-weight:600;border-radius:999px;padding:2px 10px}
+.pk.red{border-top-color:var(--danger)}.pk.red b{color:var(--danger)}.pk.red span{background:rgba(239,68,68,.15);color:var(--danger)}
+.pk.amber{border-top-color:var(--warning)}.pk.amber span{background:rgba(245,158,11,.15);color:var(--warning)}
+.pk.green{border-top-color:var(--success)}.pk.green b{color:var(--success)}.pk.green span{background:rgba(16,185,129,.15);color:var(--success)}
+.pk.violet{border-top-color:#8b5cf6}.pk.violet span{background:rgba(139,92,246,.15);color:#a78bfa}
+.pchips{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.pchip{background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:10px 16px;min-width:120px;cursor:pointer;text-align:left;font-family:inherit}
+.pchip b{display:block;font-size:20px}.pchip small{display:block;color:var(--muted);font-size:11px}
+.pchip.on{border-color:var(--warning);background:rgba(245,158,11,.1)}
+.pbulk{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:rgba(99,102,241,.12);border:1px solid var(--accent);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:12px}
+.ptab td{vertical-align:middle;font-size:12px}
+.ptab .dias{display:inline-block;font-size:10px;font-weight:700;border-radius:999px;padding:1px 8px;margin-top:3px}
+.ptab .dias.v{background:rgba(239,68,68,.15);color:var(--danger)}.ptab .dias.h{background:rgba(245,158,11,.18);color:var(--warning)}.ptab .dias.f{background:rgba(148,163,184,.15);color:var(--muted)}
+.ptab .pix{display:flex;align-items:center;gap:6px;max-width:210px}
+.ptab .pix code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+.ptab .cp{background:transparent;border:1px solid var(--border);color:var(--warning);border-radius:6px;padding:2px 8px;font-size:11px;cursor:pointer;font-family:inherit;white-space:nowrap}
+.ptab select.st{width:auto;font-size:12px;padding:5px 8px;font-weight:600}
+.ptab select.st.pago{color:var(--success);border-color:var(--success)}
+.ptab select.st.apagar{color:var(--warning);border-color:var(--warning)}
 .fkpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
 .fkpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px}
 .fkpi small{display:block;font-size:11px;color:var(--muted);margin-bottom:2px}
@@ -271,7 +294,7 @@ select option{background:var(--surface2)}
 ::-webkit-scrollbar{width:5px;height:5px}
 ::-webkit-scrollbar-track{background:transparent}
 ::-webkit-scrollbar-thumb{background:var(--border);border-radius:10px}
-@media(max-width:1024px){.stats-row{grid-template-columns:repeat(2,1fr)}.fkpis{grid-template-columns:repeat(2,1fr)}.analise-panel{grid-template-columns:1fr}}
+@media(max-width:1024px){.pkpis{grid-template-columns:repeat(2,1fr)}.stats-row{grid-template-columns:repeat(2,1fr)}.fkpis{grid-template-columns:repeat(2,1fr)}.analise-panel{grid-template-columns:1fr}}
 @media(max-width:768px){.sidebar{display:none}.detail-grid{grid-template-columns:1fr}.form-row{grid-template-columns:1fr}.form-row3{grid-template-columns:1fr}}
 
 .cad-pick{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:220px;max-width:340px;cursor:pointer;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:12px;transition:.15s}
@@ -504,8 +527,22 @@ select option{background:var(--surface2)}
 
       <!-- FINANCEIRO -->
       <div class="screen" id="screen-financeiro">
+        <div class="section-header" style="flex-wrap:wrap;gap:10px">
+          <h2>💸 Pagamentos</h2>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <select id="pag-ano" onchange="renderPagamentos()" style="width:auto"></select>
+            <select id="pag-mes" onchange="renderPagamentos()" style="width:auto"></select>
+            <input type="text" id="pag-busca" placeholder="🔍 Buscar OS, evento ou beneficiário..." oninput="renderPagamentos()" style="font-size:12px;padding:7px 12px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);width:270px">
+          </div>
+        </div>
+        <div class="pkpis" id="pag-kpis"></div>
+        <div class="pchips" id="pag-chips"></div>
+        <div id="pag-bulk" class="pbulk" style="display:none"></div>
+        <div class="table-wrap" style="margin-bottom:28px"><table class="ptab">
+          <thead><tr><th style="width:34px"><input type="checkbox" id="pag-all" onclick="pagSelTodos(this.checked)" title="Selecionar todos"></th><th>Vencimento</th><th>Beneficiário</th><th>OS / Evento</th><th>Empresa</th><th>Chave PIX</th><th>Valor</th><th>Parcelas</th><th>Situação</th></tr></thead>
+          <tbody id="pag-body"></tbody></table></div>
         <div class="section-header">
-          <h2>💰 Financeiro</h2>
+          <h2>💰 Visão financeira</h2>
           <div style="display:flex;align-items:center;gap:8px"><span style="font-size:12px;color:var(--muted)">Data do evento:</span>
             <select id="fin-periodo" onchange="renderFinanceiro()" style="width:auto"><option value="todos">Todo o período</option><option value="mes">Este mês</option><option value="passado">Mês passado</option><option value="ano">Este ano</option></select></div>
         </div>
@@ -527,10 +564,6 @@ select option{background:var(--surface2)}
         <div class="table-wrap" style="margin-bottom:20px"><table>
           <thead><tr><th>OS</th><th>Cliente</th><th>Evento</th><th>Faturado</th><th>Custo</th><th>Resultado</th><th>Margem bruta</th></tr></thead>
           <tbody id="fin-faturado"></tbody></table></div>
-        <div class="section-header"><h2>💸 Pagamentos a fornecedores <span style="font-size:11px;color:var(--muted);font-weight:400">— OCs enviadas pelo Comprador</span></h2></div>
-        <div class="table-wrap" style="margin-bottom:20px"><table>
-          <thead><tr><th>OS</th><th>Fornecedor</th><th>Valor</th><th>Forma</th><th>Data do pagamento</th><th>Dados de pagamento</th><th>NF</th></tr></thead>
-          <tbody id="fin-pagamentos"></tbody></table></div>
         <div class="section-header"><h2>🏢 Compras por fornecedor</h2></div>
         <div class="table-wrap"><table>
           <thead><tr><th>Fornecedor</th><th>OCs</th><th>Confirmadas</th><th>Pendentes</th><th>Total</th></tr></thead>
@@ -907,8 +940,9 @@ select option{background:var(--surface2)}
       <div id="ocfin-resumo" style="background:var(--surface2,rgba(255,255,255,.04));border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:14px;font-size:12px;line-height:1.7"></div>
       <div class="form-row">
         <div class="form-group"><label>Forma de pagamento *</label><select id="ocfin-forma"><option value="">Selecione…</option><option value="PIX">PIX</option><option value="CARTAO">Cartão</option><option value="BOLETO">Boleto</option><option value="TRANSFERENCIA">Transferência</option></select></div>
-        <div class="form-group"><label>Data do pagamento *</label><input id="ocfin-data" type="date"></div>
+        <div class="form-group"><label>Vencimento / data do pagamento *</label><input id="ocfin-data" type="date"></div>
       </div>
+      <div class="form-group" style="max-width:200px"><label>Quantidade de parcelas</label><input id="ocfin-parc" type="number" min="1" max="60" value="1"></div>
       <div id="ocfin-dados" style="font-size:12px;color:var(--muted);margin:-4px 0 12px"></div>
       <div class="form-group"><label>Nota Fiscal (PDF) *</label><input id="ocfin-nf" type="file" accept=".pdf,application/pdf"></div>
       <div style="font-size:11px;color:var(--muted)">A NF é salva no Drive, na pasta <b>Nota Fiscal</b> da OS.</div>
@@ -958,7 +992,8 @@ const toOS=r=>({id:r.id,numero:r.numero,titulo:r.titulo,data:r.data,data_fim:r.d
   proposta_aceita:r.proposta_aceita||undefined,logs:Array.isArray(r.logs)?r.logs:[],cad_itens:Array.isArray(r.cad_itens)?r.cad_itens:[]});
 const toOC=r=>({id:r.id,os_id:r.os_id,fornecedor:r.fornecedor||'—',categoria:r.categoria,descricao:r.descricao||'',qtd:num(r.qtd),
   valor_unit:num(r.valor_unit),valor:num(r.valor),valor_ata:num(r.valor_ata),status:r.status,
-  forma_pagamento:r.forma_pagamento||'',data_pagamento:r.data_pagamento||'',nf_arquivo:r.nf_arquivo||'',nf_url:r.nf_url||'',enviada_fin_em:r.enviada_fin_em||''});
+  forma_pagamento:r.forma_pagamento||'',data_pagamento:r.data_pagamento||'',nf_arquivo:r.nf_arquivo||'',nf_url:r.nf_url||'',enviada_fin_em:r.enviada_fin_em||'',
+  parcelas:num(r.parcelas)||1,pag_status:r.pag_status||'A_PAGAR',pago_em:r.pago_em||''});
 const toForn=r=>({id:r.id,razao:r.razao,cnpj:r.cnpj||'',categoria:r.categoria||'',contato:r.contato||'',telefone:r.telefone||'',
   email:r.email||'',forma_pagamento:r.forma_pagamento||'',banco:r.banco||'',agencia:r.agencia||'',conta:r.conta||'',pix:r.pix||'',itens:Array.isArray(r.itens)?r.itens:[]});
 // Licitação agrupa por SEÇÃO da planilha. Remove linhas vazias antigas e completa a seção dos itens salvos antes desta versão.
@@ -993,7 +1028,7 @@ const PERMISSOES={
   },
   acoes:{
     criarOS:[ADM,PROD], editarCad:[ADM,PROD], gerarProposta:[ADM,PROD,COMP,FIN], anexarProposta:[ADM,PROD],
-    criarOC:[ADM,COMP], enviarFin:[ADM,COMP], editarForn:[ADM,COMP], editarLic:[ADM], voltarOS:[ADM,PROD,COMP], excluirOS:[ADM], vincularForn:[ADM,COMP], gerarNF:[ADM,PROD,COMP,FIN],
+    criarOC:[ADM,COMP], enviarFin:[ADM,COMP], pagar:[ADM,FIN], editarForn:[ADM,COMP], editarLic:[ADM], voltarOS:[ADM,PROD,COMP], excluirOS:[ADM], vincularForn:[ADM,COMP], gerarNF:[ADM,PROD,COMP,FIN],
     gerenciarUsuarios:[ADM]
   },
   // Em quais etapas do Kanban cada perfil pode MEXER (editar, avançar, voltar). Nas demais, só consulta.
@@ -1286,15 +1321,7 @@ function renderFinanceiro(){
   document.getElementById('fin-faturado').innerHTML=faturado.length===0?vazio(7,'Nenhuma NF emitida no período.')
     :faturado.sort(ord).map(x=>`<tr>${celOS(x)}<td>${brMoney(x.proposta)}</td><td>${brMoney(x.custo)}</td><td>${brMoney(x.resultado)}</td><td>${pct(x)}</td></tr>`).join('');
 
-  // pagamentos enviados pelo comprador
-  const pags=state.ordens_compra.filter(oc=>oc.status==='ENVIADA_FIN'&&state.ordens.some(o=>o.id===oc.os_id&&(!ini||(o.data>=ini&&o.data<=fim))))
-    .sort((a,b)=>(a.data_pagamento||'').localeCompare(b.data_pagamento||''));
-  document.getElementById('fin-pagamentos').innerHTML=pags.length===0?vazio(7,'Nenhuma OC enviada ao Financeiro.')
-    :pags.map(oc=>{const o=state.ordens.find(x=>x.id===oc.os_id);
-      return`<tr><td><a style="color:var(--accent);cursor:pointer;font-weight:600" onclick="openDetail(${o.id})">${o.numero}</a><div style="font-size:11px;color:var(--muted)">${catEsc(o.titulo)}</div></td>
-      <td>${catEsc(oc.fornecedor)}</td><td><b>${brMoney(oc.valor)}</b></td><td>${FORMA_PAG_LABEL[oc.forma_pagamento]||oc.forma_pagamento||'—'}</td><td>${fmtDate(oc.data_pagamento)}</td>
-      <td style="font-size:11px;color:var(--muted)">${dadosPagForn(oc)||'—'}</td>
-      <td>${oc.nf_url?`<a href="${attrEsc(oc.nf_url)}" target="_blank" rel="noopener" style="color:var(--accent)">📎 ${catEsc(oc.nf_arquivo||'NF')}</a>`:(oc.nf_arquivo?catEsc(oc.nf_arquivo):'—')}</td></tr>`;}).join('');
+  renderPagamentos();
 
   // compras por fornecedor (OCs das OS do período)
   const idsOS=new Set(lista.map(x=>x.os.id));
@@ -1305,6 +1332,107 @@ function renderFinanceiro(){
   const fl=Object.entries(forn).sort((a,b)=>(b[1].conf+b[1].pend)-(a[1].conf+a[1].pend));
   document.getElementById('fin-fornecedores').innerHTML=fl.length===0?vazio(5,'Sem ordens de compra no período.')
     :fl.map(([n,f])=>`<tr><td><b>${n}</b></td><td>${f.n}</td><td>${brMoney(f.conf)}</td><td>${brMoney(f.pend)}</td><td><b>${brMoney(f.conf+f.pend)}</b></td></tr>`).join('');
+}
+
+// ══════════ Pagamentos (OCs enviadas ao Financeiro) ══════════
+let _pagFiltro='TODOS';const _pagSel=new Set();
+const hojeISO=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const diasEntre=(a,b)=>Math.round((new Date(a+'T00:00:00')-new Date(b+'T00:00:00'))/86400000);
+const MESES_LONGO=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+function pagLista(){
+  return state.ordens_compra.filter(oc=>oc.status==='ENVIADA_FIN'&&oc.data_pagamento).map(oc=>{
+    const os=state.ordens.find(o=>o.id===oc.os_id)||{};
+    const f=state.fornecedores.find(x=>x.razao===oc.fornecedor)||{};
+    return {oc,os,f,pix:f.pix||'',pago:oc.pag_status==='PAGO',venc:oc.data_pagamento};
+  });
+}
+function pagClasse(x,hoje){if(x.pago)return 'PAGO';const d=diasEntre(x.venc,hoje);return d<0?'VENCIDO':d===0?'HOJE':'FUTURO';}
+function renderPagamentos(){
+  if(!document.getElementById('pag-body'))return;
+  const hoje=hojeISO(),anoAtual=+hoje.slice(0,4),mesAtual=+hoje.slice(5,7);
+  const todos=pagLista();
+  const selAno=document.getElementById('pag-ano'),selMes=document.getElementById('pag-mes');
+  if(!selAno.options.length){
+    const anos=[...new Set([anoAtual,...todos.map(x=>+x.venc.slice(0,4))])].sort();
+    selAno.innerHTML=anos.map(a=>`<option value="${a}">${a}</option>`).join('');selAno.value=anoAtual;
+    selMes.innerHTML='<option value="0">Todos os meses</option>'+MESES_LONGO.map((m,i)=>`<option value="${i+1}">${m}</option>`).join('');selMes.value='0';
+  }
+  // KPIs (referentes a hoje / ao mês corrente, não dependem dos filtros)
+  const soma=a=>a.reduce((t,x)=>t+x.oc.valor,0);
+  const venc=todos.filter(x=>pagClasse(x,hoje)==='VENCIDO'),hj=todos.filter(x=>pagClasse(x,hoje)==='HOJE');
+  const pagoMes=todos.filter(x=>x.pago&&+x.venc.slice(0,4)===anoAtual&&+x.venc.slice(5,7)===mesAtual);
+  const semPix=todos.filter(x=>!x.pago&&!x.pix);
+  const kp=(cls,t,v,n,l)=>`<div class="pk ${cls}"><small>${t}</small><b>${brMoney(v)}</b><span>${n} ${l}</span></div>`;
+  document.getElementById('pag-kpis').innerHTML=
+    kp('red','Vencido',soma(venc),venc.length,venc.length===1?'pagamento':'pagamentos')+
+    kp('amber','Vence hoje',soma(hj),hj.length,hj.length===1?'pagamento':'pagamentos')+
+    kp('green','Pagamento mês',soma(pagoMes),pagoMes.length,pagoMes.length===1?'pagamento':'pagamentos')+
+    `<div class="pk violet"><small>Sem PIX cadastrado</small><b>${semPix.length}</b><span>${brMoney(soma(semPix))} travados</span></div>`;
+  // escopo da lista (ano/mês/busca)
+  const ano=+selAno.value,mes=+selMes.value,q=(document.getElementById('pag-busca').value||'').toLowerCase().trim();
+  const esc=todos.filter(x=>+x.venc.slice(0,4)===ano&&(!mes||+x.venc.slice(5,7)===mes)&&(!q||[x.os.numero,x.os.titulo,x.oc.fornecedor,x.os.cliente].join(' ').toLowerCase().includes(q)));
+  const grupos={TODOS:()=>true,APAGAR:x=>!x.pago,VENCIDO:x=>pagClasse(x,hoje)==='VENCIDO',HOJE:x=>pagClasse(x,hoje)==='HOJE',SEMPIX:x=>!x.pix&&!x.pago,PAGO:x=>x.pago};
+  const rot={TODOS:'Todos',APAGAR:'A pagar',VENCIDO:'Vencidos',HOJE:'Vencem hoje',SEMPIX:'Sem PIX',PAGO:'Pagos'};
+  document.getElementById('pag-chips').innerHTML=Object.keys(rot).map(k=>{const l=esc.filter(grupos[k]);
+    return `<button class="pchip ${_pagFiltro===k?'on':''}" onclick="pagFiltrar('${k}')"><b>${l.length}</b>${rot[k]}<small>${brMoney(soma(l))}</small></button>`;}).join('');
+  const vis=esc.filter(grupos[_pagFiltro]).sort((a,b)=>a.venc.localeCompare(b.venc));
+  const podePagar=can('pagar');
+  document.getElementById('pag-body').innerHTML=vis.length===0
+    ?'<tr><td colspan="9" style="color:var(--muted);font-size:12px;padding:14px">Nenhum pagamento neste filtro.</td></tr>'
+    :vis.map(x=>{const c=pagClasse(x,hoje),d=diasEntre(x.venc,hoje);
+      const badge=x.pago?'':c==='VENCIDO'?`<div class="dias v">${-d} ${-d===1?'dia':'dias'}</div>`:c==='HOJE'?'<div class="dias h">hoje</div>':`<div class="dias f">em ${d} ${d===1?'dia':'dias'}</div>`;
+      const pix=x.pix?`<div class="pix"><code title="${attrEsc(x.pix)}">${catEsc(x.pix)}</code><button class="cp" onclick="copiarPix(${x.oc.id})">copiar</button></div>`:'<span style="color:var(--danger);font-size:11px">sem PIX</span>';
+      const parc=x.oc.parcelas>1?`${x.oc.parcelas}x<div style="color:var(--muted);font-size:10px">${brMoney(x.oc.valor/x.oc.parcelas)}/parcela</div>`:'À vista';
+      return `<tr>
+        <td><input type="checkbox" ${_pagSel.has(x.oc.id)?'checked':''} onclick="pagSel(${x.oc.id},this.checked)"></td>
+        <td style="white-space:nowrap"><b>${fmtDate(x.venc)}</b>${badge}</td>
+        <td><b>${catEsc(x.oc.fornecedor)}</b>${x.oc.nf_url?`<div><a href="${attrEsc(x.oc.nf_url)}" target="_blank" rel="noopener" style="color:var(--accent);font-size:11px">📎 NF</a></div>`:''}</td>
+        <td><a style="color:var(--accent);cursor:pointer;font-weight:600" onclick="openDetail(${x.os.id})">${catEsc(x.os.numero||'—')}</a><div style="color:var(--muted);font-size:11px">${catEsc(x.os.titulo||'')}</div></td>
+        <td>${catEsc(x.os.cliente||'—')}</td>
+        <td>${pix}</td>
+        <td style="white-space:nowrap"><b>${brMoney(x.oc.valor)}</b></td>
+        <td style="white-space:nowrap">${parc}</td>
+        <td><select class="st ${x.pago?'pago':'apagar'}" ${podePagar?'':'disabled'} onchange="pagMarcar([${x.oc.id}],this.value)"><option value="A_PAGAR" ${x.pago?'':'selected'}>A pagar</option><option value="PAGO" ${x.pago?'selected':''}>Pago</option></select></td></tr>`;}).join('');
+  // seleção
+  [..._pagSel].forEach(id=>{if(!vis.some(x=>x.oc.id===id))_pagSel.delete(id);});
+  document.getElementById('pag-all').checked=vis.length>0&&vis.every(x=>_pagSel.has(x.oc.id));
+  const bulk=document.getElementById('pag-bulk');
+  if(_pagSel.size&&podePagar){
+    const tot=vis.filter(x=>_pagSel.has(x.oc.id)).reduce((t,x)=>t+x.oc.valor,0);
+    bulk.style.display='flex';
+    bulk.innerHTML=`<b>${_pagSel.size} selecionado(s) · ${brMoney(tot)}</b><span style="color:var(--muted)">Marcar como:</span>
+      <select id="pag-bulk-st" style="width:auto"><option value="PAGO">Pago</option><option value="A_PAGAR">A pagar</option></select>
+      <button class="btn btn-primary btn-sm" onclick="pagMarcar([..._pagSel],document.getElementById('pag-bulk-st').value)">Aplicar</button>
+      <button class="btn btn-ghost btn-sm" onclick="_pagSel.clear();renderPagamentos()">Limpar seleção</button>`;
+  }else bulk.style.display='none';
+  window._pagVisiveis=vis.map(x=>x.oc.id);
+}
+function pagFiltrar(k){_pagFiltro=k;_pagSel.clear();renderPagamentos();}
+function pagSel(id,on){on?_pagSel.add(id):_pagSel.delete(id);renderPagamentos();}
+function pagSelTodos(on){(window._pagVisiveis||[]).forEach(id=>on?_pagSel.add(id):_pagSel.delete(id));renderPagamentos();}
+function copiarPix(id){
+  const oc=state.ordens_compra.find(o=>o.id===id);const f=oc&&state.fornecedores.find(x=>x.razao===oc.fornecedor);
+  const chave=f&&f.pix;if(!chave)return;
+  const ok=()=>showToast('📋 Chave PIX copiada: '+chave,'var(--success)');
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(chave).then(ok,()=>{});
+  else{const t=document.createElement('textarea');t.value=chave;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();ok();}
+}
+async function pagMarcar(ids,status){
+  if(!can('pagar'))return deny();
+  const hoje=hojeISO();let falhou=0,semCol=false;
+  for(const id of ids){
+    const oc=state.ordens_compra.find(o=>o.id===id);if(!oc||oc.pag_status===status)continue;
+    const patch={pag_status:status,pago_em:status==='PAGO'?hoje:null};
+    const ok=await dbUpdate('ordens_compra',id,patch,'situação do pagamento',true);
+    if(!ok){falhou++;if(/pag_status|pago_em|parcelas/.test((_lastDbErr&&_lastDbErr.message)||''))semCol=true;continue;}
+    oc.pag_status=status;oc.pago_em=status==='PAGO'?hoje:'';
+    const os=state.ordens.find(o=>o.id===oc.os_id);
+    if(os){os.logs.push({acao:`Pagamento a ${oc.fornecedor} marcado como ${status==='PAGO'?'PAGO':'A PAGAR'}`,user:usuarioNome(),dt:nowDt()});dbUpdate('ordens_servico',os.id,{logs:os.logs},'log pagamento',true);}
+  }
+  _pagSel.clear();renderPagamentos();
+  if(semCol)showToast('⚠️ Rode o maestro_schema_v6.sql no Supabase para gravar a situação dos pagamentos.','var(--warning)');
+  else if(falhou)showToast(`⚠️ ${falhou} pagamento(s) não puderam ser atualizados.`,'var(--danger)');
+  else showToast(status==='PAGO'?'✅ Marcado como pago':'↩️ Marcado como a pagar','var(--success)');
 }
 
 async function loadAll(){
@@ -1335,10 +1463,11 @@ async function dbInsert(table,row,ctx,silent){
   if(error){if(!silent)dbErr(ctx,error);return null;}
   return data;
 }
-async function dbUpdate(table,id,patch,ctx){
+async function dbUpdate(table,id,patch,ctx,silent){
   if(!sb)return false;
   const {error}=await sb.from(table).update(patch).eq('id',id);
-  if(error){dbErr(ctx,error);return false;}
+  _lastDbErr=error||null;
+  if(error){if(!silent)dbErr(ctx,error);return false;}
   return true;
 }
 const _cadTimers={};
@@ -3107,6 +3236,7 @@ function abrirEnvioFin(id){
   document.getElementById('ocfin-forma').value=(f&&f.forma_pagamento)||oc.forma_pagamento||'';
   document.getElementById('ocfin-data').value=oc.data_pagamento||'';
   document.getElementById('ocfin-nf').value='';
+  document.getElementById('ocfin-parc').value=oc.parcelas||1;
   const d=dadosPagForn(oc);
   document.getElementById('ocfin-dados').innerHTML=d?('Dados do fornecedor:<br>'+d):'Fornecedor sem dados bancários cadastrados.';
   document.getElementById('ocfin-btn').disabled=false;
@@ -3128,20 +3258,21 @@ async function enviarOCFin(){
   const base=nf.name.replace(/\.pdf$/i,'');
   const r=await enviarArquivoDrive(os,'Nota Fiscal',`NF - ${oc.fornecedor} - ${base}`,await lerArquivoBase64(nf));
   if(!r.ok&&!r.naoConfigurado){btn.disabled=false;showToast('⚠️ Não foi possível salvar a NF no Drive: '+r.erro+' — nada foi enviado ao Financeiro.','var(--danger)');return;}
-  const patch={status:'ENVIADA_FIN',forma_pagamento:forma,data_pagamento:data,nf_arquivo:nf.name,nf_url:r.url||'',enviada_fin_em:new Date().toISOString()};
-  let ok=await dbUpdate('ordens_compra',oc.id,patch,'enviar OC ao financeiro');
+  const parcelas=Math.max(1,Math.min(60,parseInt(document.getElementById('ocfin-parc').value)||1));
+  const patch={status:'ENVIADA_FIN',parcelas,pag_status:'A_PAGAR',pago_em:null,forma_pagamento:forma,data_pagamento:data,nf_arquivo:nf.name,nf_url:r.url||'',enviada_fin_em:new Date().toISOString()};
+  let ok=await dbUpdate('ordens_compra',oc.id,patch,'enviar OC ao financeiro',true);
   let semCol=false;
   if(!ok&&/forma_pagamento|data_pagamento|nf_arquivo|nf_url|enviada_fin_em/.test((_lastDbErr&&_lastDbErr.message)||'')){
     semCol=true;ok=await dbUpdate('ordens_compra',oc.id,{status:'ENVIADA_FIN'},'enviar OC ao financeiro');
-  }
+  }else if(!ok)dbErr('enviar OC ao financeiro',_lastDbErr);
   if(!ok){btn.disabled=false;return;}
-  Object.assign(oc,patch);
+  Object.assign(oc,patch,{pago_em:''});
   if(os){
     os.logs.push({acao:`OC de ${oc.fornecedor} enviada ao Financeiro (${FORMA_PAG_LABEL[forma]||forma}, pgto ${fmtDate(data)}, NF ${nf.name}${r.ok?' – Drive':''})`,user:usuarioNome(),dt:nowDt()});
     dbUpdate('ordens_servico',os.id,{logs:os.logs},'log envio financeiro');
   }
   closeModal('modal-oc-fin');
-  if(semCol)showToast('⚠️ Enviada, mas forma/data/NF NÃO foram gravadas no banco. Rode o maestro_schema_v5.sql no Supabase.','var(--warning)');
+  if(semCol)showToast('⚠️ Enviada, mas forma/data/NF NÃO foram gravadas no banco. Rode o maestro_schema_v5.sql e o maestro_schema_v6.sql no Supabase.','var(--warning)');
   else showToast(r.ok?'✅ OC enviada ao Financeiro e NF salva no Drive!':'✅ OC enviada ao Financeiro (NF não salva no Drive: não configurado).','var(--success)');
   if(os)openDetail(os.id);
   renderCompras();
@@ -3282,8 +3413,8 @@ async function salvarForn(){
   if(_editFornId){
     const f=state.fornecedores.find(x=>x.id===_editFornId);
     if(f){
-      let ok=await dbUpdate('fornecedores',f.id,{...base,...pag},'atualizar fornecedor');
-      if(!ok&&COL_PAG.test((_lastDbErr&&_lastDbErr.message)||'')){semColPag=true;ok=await dbUpdate('fornecedores',f.id,base,'atualizar fornecedor');}
+      let ok=await dbUpdate('fornecedores',f.id,{...base,...pag},'atualizar fornecedor',true);
+      if(!ok&&COL_PAG.test((_lastDbErr&&_lastDbErr.message)||'')){semColPag=true;ok=await dbUpdate('fornecedores',f.id,base,'atualizar fornecedor');}else if(!ok)dbErr('atualizar fornecedor',_lastDbErr);
       if(!ok)return;
       Object.assign(f,base,pag);
     }
