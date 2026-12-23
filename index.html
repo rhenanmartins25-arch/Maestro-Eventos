@@ -2842,7 +2842,7 @@ function cadRowHTML(os,it,i){
     <td><input class="form-control" type="number" min="1" value="${it.dias||1}" title="Quantidade de diárias" style="font-size:11px;padding:2px 4px;width:64px" oninput="setCadField(${os.id},${i},'dias',parseFloat(this.value)||1)"></td>
     <td><input class="form-control" type="number" min="0" step="0.01" placeholder="0,00" id="cad-unit-${i}" value="${it.unit||''}" ${trava?'readonly tabindex="-1" title="Valor vem da licitação"':''} style="font-size:11px;padding:2px 4px;width:96px;${trava?'opacity:.7;cursor:not-allowed':''}" oninput="setCadField(${os.id},${i},'unit',parseFloat(this.value)||0)"></td>
     <td id="cad-total-${i}" style="font-weight:600;font-size:12px;white-space:nowrap">${brMoney(cadTotal(it))}</td>
-    <td><button class="btn btn-ghost btn-sm" style="color:var(--danger);padding:2px 6px" onclick="removeCadItem(${os.id},${i})">✕</button></td>
+    <td style="white-space:nowrap"><button class="btn btn-ghost btn-sm cad-nota-btn" id="cad-nbtn-${i}" style="padding:2px 6px;${(it.desc_cliente||it.desc_compra||it.desc_interna)?'color:var(--accent);border-color:var(--accent)':''}" title="Descrições do item (cliente / compra / interna)" onclick="toggleCadNota(${os.id},${i})">📝</button> <button class="btn btn-ghost btn-sm" style="color:var(--danger);padding:2px 6px" onclick="removeCadItem(${os.id},${i})">✕</button></td>
   </tr>`;
 }
 function cadItensDaSecao(os,cat){
@@ -3021,9 +3021,10 @@ function ajustarCadSection(os){
       const base=ataT>0?ataT:tot;
       const pct=custoT!=null&&base>0?((base-custoT)/base*100).toFixed(1):null;
       const vinc=!!it.fornecedor_id;
-      return`<tr>
+      const temN=it.desc_cliente||it.desc_compra||it.desc_interna;
+      return`<tr id="cad-row-${i}">
         <td><span class="cat-pill" style="margin-bottom:0;font-size:10px;white-space:normal">${catEsc(secCurta(it.categoria))}</span></td>
-        <td style="font-size:12px">${catEsc(it.descricao)}</td>
+        <td style="font-size:12px">${catEsc(it.descricao)} <button class="btn btn-ghost btn-sm" id="cad-nbtn-${i}" style="padding:1px 6px;${temN?'color:var(--accent);border-color:var(--accent)':''}" title="Descrições do item (cliente / compra / interna)" onclick="toggleCadNota(${os.id},${i})">📝</button></td>
         <td style="font-size:12px;color:var(--muted)">${q}</td>
         <td style="font-size:12px;color:var(--muted)">${it.dias||1}</td>
         <td style="font-size:12px;white-space:nowrap">${brMoney(it.unit)}</td>
@@ -3104,6 +3105,25 @@ function removerVinculo(){
   delete it.fornecedor_id;delete it.fornecedor;delete it.valor_forn;
   persistCadDebounced(os.id);closeModal('modal-vinc');openDetail(os.id);
   showToast('Vínculo removido');
+}
+
+function toggleCadNota(osId,i){
+  const os=state.ordens.find(o=>o.id===osId);if(!os||!os.cad_itens||!os.cad_itens[i])return;
+  const ex=document.getElementById('cad-nota-'+i);if(ex){ex.remove();return;}
+  const row=document.getElementById('cad-row-'+i);if(!row)return;
+  const it=os.cad_itens[i],pode=podeEtapa(os),ro=pode?'':'readonly';
+  const box=(campo,tit,cor)=>`<div style="flex:1;min-width:0"><div style="font-size:11px;font-weight:600;color:${cor};margin-bottom:4px">${tit}</div><textarea ${ro} rows="4" class="form-control" style="width:100%;font-size:12px;resize:vertical" placeholder="${pode?'Escreva aqui...':''}" oninput="setCadNota(${osId},${i},'${campo}',this.value)">${catEsc(it[campo]||'')}</textarea></div>`;
+  const tr=document.createElement('tr');tr.id='cad-nota-'+i;
+  tr.innerHTML=`<td colspan="${row.children.length}" style="background:rgba(99,102,241,.06);padding:12px"><div style="display:flex;gap:12px">${box('desc_cliente','Descrição Cliente (aparece na proposta completa)','#818cf8')}${box('desc_compra','Descrição Compra','#34d399')}${box('desc_interna','Descrição Interna','#fbbf24')}</div></td>`;
+  row.after(tr);
+}
+function setCadNota(osId,i,campo,val){
+  const os=state.ordens.find(o=>o.id===osId);
+  if(!os||!os.cad_itens||!os.cad_itens[i]||!podeEtapa(os))return;
+  os.cad_itens[i][campo]=val;
+  persistCadDebounced(osId);
+  const it=os.cad_itens[i],b=document.getElementById('cad-nbtn-'+i);
+  if(b){const f=it.desc_cliente||it.desc_compra||it.desc_interna;b.style.color=f?'var(--accent)':'';b.style.borderColor=f?'var(--accent)':'';}
 }
 
 function removeCadItem(osId,idx){
@@ -3397,7 +3417,7 @@ async function gerarPropostaPDF(os,tipo,modo){
     g.itens.forEach(it=>{
       seq++;const inf=licInfoDoItem(os,it);const t=cadTotal(it);sub+=t;total+=t;
       body.push([{content:String(inf.num!=null&&inf.num!==''?inf.num:seq),_z:seq%2===0},
-        {content:'',_nome:pdfTxt(it.descricao||'-'),_det:modo==='resumida'?'':pdfTxt((inf.det||'').replace(/\s+/g,' ').trim().slice(0,170)+((inf.det||'').length>170?'...':''))},
+        {content:'',_nome:pdfTxt(it.descricao||'-'),_det:modo==='resumida'?'':pdfTxt(((it.desc_cliente||'').trim()||(inf.det||'')).replace(/\s+/g,' ').trim().slice(0,170)+((((it.desc_cliente||'').trim()||(inf.det||'')).length>170)?'...':''))},
         brQtd(it.qtd||1),brQtd(it.dias||1),brl(it.unit),brl(t)]);
     });
     body.push([{content:'Subtotal '+pdfTxt(secCurta(g.nome)),colSpan:5,styles:{halign:'right',fontStyle:'italic',textColor:CINZA,fontSize:7.6}},{content:brl(sub),styles:{fontStyle:'bold',textColor:CINZA,fontSize:7.8,halign:'right'}}]);
@@ -3453,11 +3473,12 @@ async function gerarPropostaPDF(os,tipo,modo){
   let oy=fy;
   obs.forEach(o=>{const ls=doc.splitTextToSize(pdfTxt(o),UW-24);doc.text(ls,M+22,oy);oy+=ls.length*3.7+0.8;});
   fy=oy+10;
-  precisa(30);
+  precisa(26);
   doc.setTextColor(...TXT);doc.setFontSize(8.6);doc.text('Atenciosamente,',M,fy);
   doc.setDrawColor(...CINZA);doc.setLineWidth(.25);doc.line(M,fy+16,M+70,fy+16);
   doc.setFont('helvetica','bold');doc.text(pdfTxt(EMPRESA.assinante),M,fy+20.5);
-  doc.setFont('helvetica','normal');doc.setTextColor(...CINZA);doc.text(pdfTxt('Cliente: '+(os.cliente||'-')),M,fy+25);doc.setTextColor(...TXT);
+  doc.setDrawColor(...CINZA);doc.line(M+96,fy+16,W-M,fy+16);
+  doc.setFont('helvetica','bold');doc.setTextColor(...TXT);doc.text(pdfTxt('Cliente: '+(os.cliente||'-')),M+96,fy+20.5);
 
   // rodapé em todas as páginas
   const np=doc.getNumberOfPages();
