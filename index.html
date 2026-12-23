@@ -240,6 +240,35 @@ select option{background:var(--surface2)}
 .optional-badge{background:rgba(100,116,139,.15);color:var(--muted);font-size:10px;padding:1px 6px;border-radius:10px;font-weight:600}
 .file-drop{border:2px dashed var(--border);border-radius:8px;padding:20px;text-align:center;color:var(--muted);font-size:12px;cursor:pointer;transition:border-color .2s}
 .file-drop:hover{border-color:var(--accent);color:var(--text)}
+
+.rtit{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:14px}
+.rchip.on{background:rgba(99,102,241,.18);border-color:var(--accent);color:var(--text);cursor:pointer}
+.an-chip{cursor:pointer}
+.ankpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:14px}
+.ankpi{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 18px}
+.ankpi .l{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.ankpi .v{font-size:22px;font-weight:700;margin-top:6px}
+.ankpi .s{font-size:11px;color:var(--muted);margin-top:4px}
+.anf{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--border)}
+.anf:first-child{border-top:0;padding-top:0}
+.anav{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;background:rgba(99,102,241,.16);color:var(--accent)}
+.anmeter{position:relative;height:10px;background:rgba(255,255,255,.07);border-radius:6px;margin:8px 0 5px}
+.anmeter i{position:absolute;left:0;top:0;bottom:0;border-radius:6px}
+.anmeter b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--text);opacity:.7;border-radius:1px}
+.anrow{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
+.anrow span b{color:var(--text);font-weight:600}
+.anbadge{font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.anb-ok{background:rgba(16,185,129,.15);color:#34d399}.anb-mid{background:rgba(245,158,11,.15);color:#fbbf24}.anb-bad{background:rgba(239,68,68,.15);color:#f87171}
+.anbig{font-size:22px;font-weight:700;text-align:right}
+.ancmp{margin-bottom:14px}
+.ancmp .n{font-size:12px;margin-bottom:5px;display:flex;justify-content:space-between}
+.ancmp .t{height:7px;border-radius:4px;background:rgba(255,255,255,.06);margin-bottom:3px;overflow:hidden}
+.ancmp .t i{display:block;height:100%;border-radius:4px}
+.anlg{display:flex;gap:14px;font-size:11px;color:var(--muted);margin-bottom:12px}
+.anlg span:before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;background:var(--c)}
+.anit{display:grid;grid-template-columns:minmax(120px,1.2fr) 1.5fr auto;gap:12px;align-items:center;font-size:12px;padding:8px 0;border-top:1px solid var(--border)}
+.anit:first-of-type{border-top:0}
+@media(max-width:1024px){.ankpis{grid-template-columns:repeat(2,1fr)}.anit{grid-template-columns:1fr}}
 .analise-panel{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}
 .analise-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px}
 .analise-card h3{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:12px}
@@ -633,17 +662,22 @@ select option{background:var(--surface2)}
       <!-- ANÁLISE DE LUCRO -->
       <div class="screen" id="screen-analise">
         <div class="section-header">
-          <h2>🔒 Análise de Lucro — Base 40%</h2>
-          <span style="font-size:12px;color:var(--muted)">Proposta Ideal = Custo ÷ 0,6</span>
+          <h2>📈 Análise de Lucro</h2>
+          <span style="font-size:12px;color:var(--muted)">Meta de margem 40% · Proposta Ideal = Custo ÷ 0,6</span>
         </div>
-        <div class="analise-panel" id="analise-panel"></div>
-        <div class="chart-card" style="margin-bottom:20px">
-          <h3>📊 Lucro por Fornecedor</h3>
-          <div class="bar-chart" id="analise-forn-chart"></div>
+        <div class="rchips" id="an-cats"></div>
+        <div id="an-hero"></div>
+        <div class="rcard" style="margin-bottom:14px">
+          <h3 class="rtit">🏢 Fornecedores × meta de 40%</h3>
+          <div id="an-forn"></div>
         </div>
-        <div class="chart-card">
-          <h3>🔍 Análise por Item — Audiovisual</h3>
-          <div class="bar-chart" id="analise-item-chart"></div>
+        <div class="rgrid2">
+          <div class="rcard"><h3 class="rtit">⚖️ Contratado × Ata × Ideal</h3><div id="an-comp"></div></div>
+          <div class="rcard"><h3 class="rtit">🧩 Custo por categoria</h3><div id="an-catcost"></div></div>
+        </div>
+        <div class="rcard">
+          <h3 class="rtit">🔍 Itens com melhor e pior margem</h3>
+          <div id="an-itens"></div>
         </div>
       </div>
 
@@ -2391,68 +2425,92 @@ function importarSimulador(input){
 // ══════════════════════════
 //  RENDER: ANÁLISE
 // ══════════════════════════
+let anCat='TODAS';
+function anSetCat(c){anCat=c;renderAnalise();}
 function renderAnalise(){
-  const fornMap={};
-  state.ordens_compra.forEach(oc=>{
-    if(!fornMap[oc.fornecedor])fornMap[oc.fornecedor]={total:0,ata:0,count:0};
-    fornMap[oc.fornecedor].total+=oc.valor;
-    fornMap[oc.fornecedor].ata+=oc.valor_ata||0;
-    fornMap[oc.fornecedor].count++;
-  });
-  const fornList=Object.entries(fornMap).sort((a,b)=>b[1].total-a[1].total);
+  const todas=state.ordens_compra;
+  const cats=[...new Set(todas.map(o=>o.categoria).filter(Boolean))].sort();
+  if(anCat!=='TODAS'&&!cats.includes(anCat))anCat='TODAS';
+  document.getElementById('an-cats').innerHTML=['TODAS',...cats].map(c=>`<span class="rchip an-chip ${c===anCat?'on':''}" onclick="anSetCat('${c}')">${c==='TODAS'?'Todas as categorias':c}</span>`).join('');
+  const ocs=anCat==='TODAS'?todas:todas.filter(o=>o.categoria===anCat);
+  const esc=t=>String(t).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+  const mg=(ata,custo)=>ata>0?(ata-custo)/ata*100:null;
+  const cls=m=>m===null?'anb-mid':m>=40?'anb-ok':m>=20?'anb-mid':'anb-bad';
+  const col=m=>m===null?'#64748b':m>=40?'#10b981':m>=20?'#f59e0b':'#ef4444';
+  const lbl=m=>m===null?'Sem ata':m>=40?'✔ Acima da meta':m>=20?'⚠ Abaixo da meta':'✖ Margem crítica';
 
-  document.getElementById('analise-panel').innerHTML=fornList.slice(0,4).map(([nome,d])=>{
-    const proposta_ideal=d.total/0.6;
-    const pct=d.ata>0?((d.ata-d.total)/d.ata*100).toFixed(1):null;
-    return`
-      <div class="analise-card">
-        <h3>${nome}</h3>
-        <div class="detail-row"><span class="detail-key">Contratado</span><span class="detail-val">${brMoney(d.total)}</span></div>
-        <div class="detail-row"><span class="detail-key">Total Ata</span><span class="detail-val">${brMoney(d.ata)}</span></div>
-        <div class="detail-row"><span class="detail-key">Proposta Ideal (60%)</span><span class="detail-val" style="color:var(--accent)">${brMoney(proposta_ideal)}</span></div>
-        <div class="detail-row"><span class="detail-key">% Lucro</span><span class="detail-val">${pctPill(pct)}</span></div>
-        <div class="detail-row"><span class="detail-key">OCs</span><span class="detail-val">${d.count} ordens</span></div>
-      </div>`;
-  }).join('');
+  const totCusto=ocs.reduce((a,o)=>a+o.valor,0);
+  const totAta=ocs.reduce((a,o)=>a+(o.valor_ata||0),0);
+  const ataComCusto=ocs.filter(o=>o.valor_ata>0);
+  const custoC=ataComCusto.reduce((a,o)=>a+o.valor,0), ataC=ataComCusto.reduce((a,o)=>a+o.valor_ata,0);
+  const mReal=mg(ataC,custoC);
+  const ideal=totCusto/0.6;
+  const economia=ataC-custoC;
 
-  const maxVal=Math.max(...fornList.map(([,d])=>d.total),1);
-  document.getElementById('analise-forn-chart').innerHTML=fornList.map(([nome,d])=>{
-    const pctReal=(d.total/maxVal*100).toFixed(1);
-    const pct60=(d.total/0.6/maxVal*100).toFixed(1);
-    return`
-      <div class="bar-item">
-        <div class="bar-label">${nome.substring(0,18)}</div>
-        <div style="flex:1">
-          <div class="bar-item" style="margin-bottom:3px">
-            <div class="bar-track" style="height:8px"><div class="bar-fill" style="width:${pctReal}%;background:var(--accent)"></div></div>
-            <span style="font-size:10px;color:var(--accent);width:70px;text-align:right">${brMoney(d.total)}</span>
-          </div>
-          <div class="bar-item">
-            <div class="bar-track" style="height:8px"><div class="bar-fill" style="width:${pct60}%;background:rgba(16,185,129,.5)"></div></div>
-            <span style="font-size:10px;color:var(--success);width:70px;text-align:right">Ideal: ${brMoney(d.total/0.6)}</span>
-          </div>
-        </div>
-      </div>`;
-  }).join('');
+  // HERO: gauge + KPIs
+  const R=52,C=2*Math.PI*R, pctG=mReal===null?0:Math.max(0,Math.min(100,mReal));
+  const gauge=`<svg width="140" height="140" viewBox="0 0 140 140" role="img" aria-label="Margem real ${mReal===null?'—':mReal.toFixed(1)}%">
+    <circle cx="70" cy="70" r="${R}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="12"/>
+    <circle cx="70" cy="70" r="${R}" fill="none" stroke="${col(mReal)}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C*pctG/100} ${C}" transform="rotate(-90 70 70)"/>
+    <text x="70" y="68" text-anchor="middle" font-size="24" font-weight="700" fill="currentColor">${mReal===null?'—':mReal.toFixed(1)+'%'}</text>
+    <text x="70" y="88" text-anchor="middle" font-size="10" fill="#94a3b8">meta 40%</text></svg>`;
+  const gap=mReal===null?'':(mReal>=40?`+${(mReal-40).toFixed(1)} p.p. acima da meta`:`${(40-mReal).toFixed(1)} p.p. abaixo da meta`);
+  document.getElementById('an-hero').innerHTML=`
+    <div class="rhero" style="margin-bottom:14px">
+      <div class="rcard" style="display:flex;align-items:center;gap:22px">
+        ${gauge}
+        <div><div class="rtit" style="margin-bottom:6px">Margem real sobre a ata</div>
+          <div style="font-size:13px;color:${col(mReal)};font-weight:600">${gap||'Sem valores de ata'}</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:8px;max-width:260px">${economia>=0?'Você contratou':'Você contratou'} ${brMoney(Math.abs(economia))} ${economia>=0?'abaixo':'acima'} do valor de ata nas OCs com ata informada.</div></div>
+      </div>
+      <div class="ankpis" style="grid-template-columns:1fr 1fr;margin:0">
+        <div class="ankpi"><div class="l">Total contratado</div><div class="v">${brMoney(totCusto)}</div><div class="s">${ocs.length} ordens de compra</div></div>
+        <div class="ankpi"><div class="l">Total em ata</div><div class="v">${brMoney(totAta)}</div><div class="s">${ataComCusto.length} com ata informada</div></div>
+        <div class="ankpi"><div class="l">Proposta ideal (60%)</div><div class="v" style="color:var(--accent)">${brMoney(ideal)}</div><div class="s">preço para 40% de margem</div></div>
+        <div class="ankpi"><div class="l">${economia>=0?'Economia vs ata':'Estouro vs ata'}</div><div class="v" style="color:${economia>=0?'#10b981':'#ef4444'}">${brMoney(Math.abs(economia))}</div><div class="s">${ataComCusto.length?'ata − contratado':'—'}</div></div>
+      </div>
+    </div>`;
 
-  const avItems=[];
-  state.ordens_compra.filter(oc=>oc.categoria==='AUDIOVISUAL').forEach(oc=>{
-    const os=state.ordens.find(o=>o.id===oc.os_id);
-    avItems.push({label:`${oc.fornecedor} / ${os?.numero||'—'}`,valor:oc.valor,ata:oc.valor_ata,qtd:oc.qtd,unit:oc.valor_unit});
-  });
-  const maxAV=Math.max(...avItems.map(i=>i.ata||i.valor),1);
-  document.getElementById('analise-item-chart').innerHTML=avItems.map(item=>{
-    const pct=item.ata>0?((item.ata-item.valor)/item.ata*100).toFixed(1):null;
-    return`
-      <div class="bar-item">
-        <div class="bar-label">${item.label.substring(0,22)}</div>
-        <div class="bar-track"><div class="bar-fill" style="width:${item.valor/maxAV*100}%;background:var(--info)"></div></div>
-        <div style="display:flex;gap:6px;align-items:center">
-          <span style="font-size:11px;font-weight:600;color:var(--info);width:85px;text-align:right">${brMoney(item.valor)}</span>
-          ${pctPill(pct)}
-        </div>
-      </div>`;
-  }).join('')||'<div style="color:var(--muted);font-size:12px;padding:12px">Nenhum item de audiovisual</div>';
+  // Fornecedores
+  const fm={};
+  ocs.forEach(o=>{const f=fm[o.fornecedor]||(fm[o.fornecedor]={custo:0,ata:0,ataCusto:0,qt:0});f.custo+=o.valor;f.qt++;if(o.valor_ata>0){f.ata+=o.valor_ata;f.ataCusto+=o.valor;}});
+  const fl=Object.entries(fm).map(([n,d])=>({n,...d,m:mg(d.ata,d.ataCusto)})).sort((a,b)=>b.custo-a.custo);
+  document.getElementById('an-forn').innerHTML=fl.map(f=>{
+    const ini=f.n.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+    const w=f.m===null?0:Math.max(0,Math.min(100,f.m));
+    return`<div class="anf" title="${esc(f.n)}: margem ${f.m===null?'—':f.m.toFixed(1)+'%'}">
+      <div class="anav">${esc(ini)}</div>
+      <div style="min-width:0">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="font-size:13px">${esc(f.n)}</b><span class="anbadge ${cls(f.m)}">${lbl(f.m)}</span></div>
+        <div class="anmeter"><i style="width:${w}%;background:${col(f.m)}"></i><b style="left:40%"></b></div>
+        <div class="anrow"><span>Contratado <b>${brMoney(f.custo)}</b></span><span>Ata <b>${brMoney(f.ata)}</b></span><span>Ideal <b style="color:var(--accent)">${brMoney(f.custo/0.6)}</b></span><span>${f.qt} OC${f.qt>1?'s':''}</span></div>
+      </div>
+      <div class="anbig" style="color:${col(f.m)}">${f.m===null?'—':f.m.toFixed(1)+'%'}</div></div>`;
+  }).join('')||'<div class="rvazio">Nenhuma ordem de compra ainda</div>';
+
+  // Comparativo
+  const mx=Math.max(...fl.map(f=>Math.max(f.custo,f.ata,f.custo/0.6)),1);
+  document.getElementById('an-comp').innerHTML=`<div class="anlg"><span style="--c:#6366f1">Contratado</span><span style="--c:#94a3b8">Ata</span><span style="--c:#10b981">Ideal</span></div>`+
+    fl.slice(0,6).map(f=>`<div class="ancmp"><div class="n"><span>${esc(f.n.substring(0,24))}</span></div>
+      <div class="t" title="Contratado ${brMoney(f.custo)}"><i style="width:${f.custo/mx*100}%;background:#6366f1"></i></div>
+      <div class="t" title="Ata ${brMoney(f.ata)}"><i style="width:${f.ata/mx*100}%;background:#94a3b8"></i></div>
+      <div class="t" title="Ideal ${brMoney(f.custo/0.6)}"><i style="width:${f.custo/0.6/mx*100}%;background:#10b981"></i></div></div>`).join('')||'<div class="rvazio">Sem dados</div>';
+
+  // Categoria
+  const cm={};todas.forEach(o=>{cm[o.categoria||'—']=(cm[o.categoria||'—']||0)+o.valor;});
+  const ct=Object.values(cm).reduce((a,b)=>a+b,0)||1;
+  document.getElementById('an-catcost').innerHTML=Object.entries(cm).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`
+    <div class="rbar" title="${esc(c)}: ${brMoney(v)}"><span>${esc(c)}</span><div class="bar-track" style="height:8px"><div class="bar-fill" style="width:${v/ct*100}%;background:var(--accent)"></div></div><span><b>${(v/ct*100).toFixed(0)}%</b> · ${brMoney(v)}</span></div>`).join('')||'<div class="rvazio">Sem dados</div>';
+
+  // Itens
+  const it=ocs.filter(o=>o.valor_ata>0).map(o=>{const os=state.ordens.find(x=>x.id===o.os_id);return{l:o.descricao||o.fornecedor,sub:`${o.fornecedor} · ${os?.numero||'—'}`,v:o.valor,ata:o.valor_ata,m:mg(o.valor_ata,o.valor)};}).sort((a,b)=>b.m-a.m);
+  const rowI=i=>`<div class="anit" title="${esc(i.l)}"><div><b>${esc(String(i.l).substring(0,40))}</b><div style="font-size:11px;color:var(--muted)">${esc(i.sub)}</div></div>
+    <div class="anmeter" style="margin:0"><i style="width:${Math.max(0,Math.min(100,i.m))}%;background:${col(i.m)}"></i><b style="left:40%"></b></div>
+    <div style="display:flex;gap:10px;align-items:center;justify-content:flex-end"><span style="color:var(--muted)">${brMoney(i.v)} / ${brMoney(i.ata)}</span><span class="anbadge ${cls(i.m)}">${i.m.toFixed(1)}%</span></div></div>`;
+  document.getElementById('an-itens').innerHTML=it.length?
+    `<div class="rgrid2" style="margin:0"><div><div style="font-size:12px;color:#34d399;margin-bottom:6px">🏆 Melhores margens</div>${it.slice(0,5).map(rowI).join('')}</div>
+     <div><div style="font-size:12px;color:#f87171;margin-bottom:6px">🚨 Pontos de atenção</div>${it.slice(-5).reverse().map(rowI).join('')}</div></div>`
+    :'<div class="rvazio">Nenhuma OC com valor de ata informado</div>';
 }
 
 // ══════════════════════════
