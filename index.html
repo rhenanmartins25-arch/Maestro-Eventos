@@ -726,7 +726,10 @@ select option{background:var(--surface2)}
         <div class="form-group"><label>Produtor Responsável *</label><select id="f-produtor"><option value="Carlos Mendes">Carlos Mendes</option><option value="Fernanda Rocha">Fernanda Rocha</option><option value="Ricardo Souza">Ricardo Souza</option></select></div>
         <div class="form-group"><label>Comprador Responsável *</label><select id="f-comprador"><option value="Maria Santos">Maria Santos</option><option value="João Lima">João Lima</option><option value="Patricia Costa">Patricia Costa</option></select></div>
       </div>
-      <div class="form-group"><label>Valor da Proposta ao Cliente (R$) *</label><input id="f-proposta" type="number" placeholder="0.00" step="0.01"></div>
+      <div class="form-row">
+        <div class="form-group"><label>Número de Participantes</label><input id="f-participantes" type="number" min="0" step="1" placeholder="Ex: 300"></div>
+        <div class="form-group"><label>Valor da Proposta ao Cliente (R$) *</label><input id="f-proposta" type="number" placeholder="0.00" step="0.01"></div>
+      </div>
       <div class="form-group"><label>Descrição / Observações</label><textarea id="f-desc" placeholder="Detalhes adicionais..."></textarea></div>
     </div>
     <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-os')">Cancelar</button><button class="btn btn-primary" onclick="salvarOS()">Criar OS</button></div>
@@ -919,6 +922,12 @@ select option{background:var(--surface2)}
         <div class="form-group"><label>Vigência Início</label><input id="le-inicio" type="date"></div>
         <div class="form-group"><label>Vigência Fim</label><input id="le-fim" type="date"></div>
       </div>
+      <div class="form-group"><label>Responsável (contato do órgão)</label></div>
+      <div class="form-row" style="grid-template-columns:1.2fr 1fr 1.2fr">
+        <div class="form-group"><label>Nome</label><input id="le-resp-nome" type="text" placeholder="Nome do responsável"></div>
+        <div class="form-group"><label>Telefone</label><input id="le-resp-tel" type="tel" placeholder="(85) 99999-9999"></div>
+        <div class="form-group"><label>E-mail</label><input id="le-resp-email" type="email" placeholder="nome@orgao.gov.br"></div>
+      </div>
     </div>
     <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-licedit')">Cancelar</button><button class="btn btn-primary" onclick="salvarLicEdit()">Salvar</button></div>
   </div>
@@ -1006,6 +1015,12 @@ select option{background:var(--surface2)}
         <div class="form-group"><label>Vigência Início</label><input id="lic-inicio" type="date"></div>
         <div class="form-group"><label>Vigência Fim</label><input id="lic-fim" type="date"></div>
       </div>
+      <div class="form-group"><label>Responsável (contato do órgão)</label></div>
+      <div class="form-row" style="grid-template-columns:1.2fr 1fr 1.2fr">
+        <div class="form-group"><label>Nome</label><input id="lic-resp-nome" type="text" placeholder="Nome do responsável"></div>
+        <div class="form-group"><label>Telefone</label><input id="lic-resp-tel" type="tel" placeholder="(85) 99999-9999"></div>
+        <div class="form-group"><label>E-mail</label><input id="lic-resp-email" type="email" placeholder="nome@orgao.gov.br"></div>
+      </div>
       <div style="border-top:1px solid var(--border);padding-top:14px;margin-top:4px">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
           <label style="margin:0;font-size:13px;color:var(--text)">Itens da Licitação</label>
@@ -1084,7 +1099,7 @@ function dbErr(ctx,error){
 const num=v=>v===null||v===undefined?0:Number(v);
 
 const toOS=r=>({id:r.id,numero:r.numero,titulo:r.titulo,data:r.data,data_fim:r.data_fim||'',hora_inicio:r.hora_inicio||'',hora_fim:r.hora_fim||'',cliente:r.cliente||'',local:r.local||'',contrato:r.contrato||'',
-  produtor:r.produtor||'',comprador:r.comprador||'',proposta:num(r.proposta),status:r.status,descricao:r.descricao||'',
+  produtor:r.produtor||'',comprador:r.comprador||'',proposta:num(r.proposta),participantes:num(r.participantes),status:r.status,descricao:r.descricao||'',
   proposta_aceita:r.proposta_aceita||undefined,logs:Array.isArray(r.logs)?r.logs:[],cad_itens:Array.isArray(r.cad_itens)?r.cad_itens:[]});
 const toOC=r=>({id:r.id,os_id:r.os_id,fornecedor:r.fornecedor||'—',categoria:r.categoria,descricao:r.descricao||'',qtd:num(r.qtd),
   valor_unit:num(r.valor_unit),valor:num(r.valor),valor_ata:num(r.valor_ata),status:r.status,
@@ -1104,7 +1119,7 @@ function migrarGastosAdm(l){
   return mudou;
 }
 const toLic=r=>{const l={id:r.id,ata:r.ata,orgao:r.orgao||'',objeto:r.objeto||'',contrato:r.contrato||'',inicio:r.inicio||'',fim:r.fim||'',
-  status:r.status||'ATIVO',itens:Array.isArray(r.itens)?r.itens:[],catalogo:Array.isArray(r.catalogo)?r.catalogo:[]};
+  responsavel:(r.responsavel&&typeof r.responsavel==='object')?r.responsavel:{},status:r.status||'ATIVO',itens:Array.isArray(r.itens)?r.itens:[],catalogo:Array.isArray(r.catalogo)?r.catalogo:[]};
   l._migrou=migrarGastosAdm(l);
   if(r.fonte){l._fonte=r.fonte;l._catalogo=true;} return l;};
 
@@ -1137,7 +1152,7 @@ const PERMISSOES={
   }
 };
 const PERM_ONCLICK=[
-  ['openNovaOS(','criarOS'],['openNovaOC(','criarOC'],['confirmarOC(','criarOC'],['abrirEnvioFin(','enviarFin'],['enviarOCFin(','enviarFin'],
+  ['openNovaOS(','criarOS'],['editarParticipantes(','editarCad'],['openNovaOC(','criarOC'],['confirmarOC(','criarOC'],['abrirEnvioFin(','enviarFin'],['enviarOCFin(','enviarFin'],
   ['openNovoForn(','editarForn'],['editarForn(','editarForn'],
   ['openNovaLic(','editarLic'],['editarLicInfo(','editarLic'],['renomearSecao(','editarLic'],['editarItemLic(','editarLic'],['aplicarRegraRH(','editarLic'],['excluirItemLic(','editarLic'],['excluirLic(','editarLic'],["excel-upload')",'editarLic'],["excel-upload-modal')",'editarLic'],
   ['addCadItem(','editarCad'],['removeCadItem(','editarCad'],
@@ -2295,7 +2310,7 @@ function editarLicInfo(licId){
   const iso=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')?d:'';
   const set=(id,v)=>document.getElementById(id).value=v||'';
   set('le-ata',l.ata);set('le-orgao',l.orgao);set('le-contrato',l.contrato);set('le-objeto',l.objeto);
-  set('le-inicio',iso(l.inicio));set('le-fim',iso(l.fim));set('le-status',l.status||'ATIVO');
+  set('le-resp-nome',(l.responsavel||{}).nome);set('le-resp-tel',(l.responsavel||{}).telefone);set('le-resp-email',(l.responsavel||{}).email);set('le-inicio',iso(l.inicio));set('le-fim',iso(l.fim));set('le-status',l.status||'ATIVO');
   openModal('modal-licedit');
 }
 async function salvarLicEdit(){
@@ -2309,8 +2324,16 @@ async function salvarLicEdit(){
   const ini=v('le-inicio')||(iso(l.inicio)?'':l.inicio||''),fim=v('le-fim')||(iso(l.fim)?'':l.fim||'');
   const antiga=l.ata;
   const patch={ata,orgao,contrato:v('le-contrato'),objeto:v('le-objeto'),inicio:ini,fim:fim,status:document.getElementById('le-status').value};
-  Object.assign(l,patch);
-  if(l.id>0)await dbUpdate('licitacoes',l.id,patch,'editar licitação');
+  const resp={nome:v('le-resp-nome'),telefone:v('le-resp-tel'),email:v('le-resp-email')};
+  if(resp.email&&!/^\S+@\S+\.\S+$/.test(resp.email)){showToast('⚠️ E-mail do responsável inválido.','var(--warning)');return;}
+  Object.assign(l,patch,{responsavel:resp});
+  if(l.id>0){
+    const ok=await dbUpdate('licitacoes',l.id,{...patch,responsavel:resp},'editar licitação',true);
+    if(ok===false||(_lastDbErr&&/responsavel/.test(_lastDbErr.message||''))){
+      await dbUpdate('licitacoes',l.id,patch,'editar licitação');
+      showToast('⚠️ Responsável NÃO salvo no banco. Rode o maestro_schema_v7.sql no Supabase.','var(--warning)');
+    }
+  }
   if(antiga!==ata){
     for(const o of state.ordens.filter(o=>o.contrato===antiga)){o.contrato=ata;await dbUpdate('ordens_servico',o.id,{contrato:ata},'atualizar contrato da OS');}
   }
@@ -2588,7 +2611,7 @@ function openNovaOS(){
     sel.innerHTML='<option value="">Selecione...</option>'+lics.map(l=>`<option value="${l.ata}">${l.ata}${l.orgao?' — '+l.orgao:''}</option>`).join('');
   }
   // Limpar campos
-  ['f-titulo','f-data','f-data-fim','f-hora-ini','f-hora-fim','f-local','f-cliente','f-desc','f-proposta'].forEach(id=>{
+  ['f-titulo','f-data','f-data-fim','f-hora-ini','f-hora-fim','f-local','f-cliente','f-desc','f-proposta','f-participantes'].forEach(id=>{
     const el=document.getElementById(id);if(el)el.value='';
   });
   openModal('modal-os');
@@ -2624,21 +2647,28 @@ async function salvarOS(){
     produtor:document.getElementById('f-produtor').value,
     comprador:document.getElementById('f-comprador').value,
     proposta:parseFloat(document.getElementById('f-proposta').value)||0,
+    participantes:parseInt(document.getElementById('f-participantes').value)||0,
     status:'EM_CADASTRAMENTO',logs,cad_itens:[]};
   let saved=await dbInsert('ordens_servico',row,'criar OS',true),semColunas=false;
+  let semPart=false;
+  if(!saved&&/participantes/.test((_lastDbErr&&_lastDbErr.message)||'')){
+    const r1={...row};delete r1.participantes;semPart=true;
+    saved=await dbInsert('ordens_servico',r1,'criar OS',true);
+  }
   if(!saved&&/data_fim|hora_inicio|hora_fim/.test((_lastDbErr&&_lastDbErr.message)||'')){
-    const r2={...row};delete r2.data_fim;delete r2.hora_inicio;delete r2.hora_fim;
+    const r2={...row};delete r2.data_fim;delete r2.hora_inicio;delete r2.hora_fim;delete r2.participantes;
     saved=await dbInsert('ordens_servico',r2,'criar OS');semColunas=true;
   }else if(!saved){dbErr('criar OS',_lastDbErr);return;}
   if(!saved)return;
   const numero=`OS-${new Date().getFullYear()}-${String(saved.id).padStart(5,'0')}`;
   await dbUpdate('ordens_servico',saved.id,{numero},'numerar OS');
   saved.numero=numero;
-  state.ordens.push(toOS({...saved,data_fim:dataFim,hora_inicio:horaIni,hora_fim:horaFim}));
+  state.ordens.push(toOS({...saved,data_fim:dataFim,hora_inicio:horaIni,hora_fim:horaFim,participantes:row.participantes}));
   closeModal('modal-os');
-  ['f-titulo','f-data','f-data-fim','f-hora-ini','f-hora-fim','f-local','f-cliente','f-desc','f-proposta'].forEach(x=>document.getElementById(x).value='');
+  ['f-titulo','f-data','f-data-fim','f-hora-ini','f-hora-fim','f-local','f-cliente','f-desc','f-proposta','f-participantes'].forEach(x=>document.getElementById(x).value='');
   document.getElementById('f-contrato').value='';
   if(semColunas)showToast('⚠️ OS criada, mas datas/horários NÃO foram salvos no banco. Rode o maestro_schema_v3.sql no Supabase.','var(--warning)');
+  else if(semPart)showToast('⚠️ OS criada, mas o nº de participantes NÃO foi salvo no banco. Rode o maestro_schema_v7.sql no Supabase.','var(--warning)');
   else showToast('✅ OS criada com sucesso!','var(--success)');
   renderDashboard();
   renderKanban();
@@ -2666,6 +2696,7 @@ function openDetail(id){
     ${fmtHoras(os)?`<div class="detail-row"><span class="detail-key">Horário</span><span class="detail-val">${fmtHoras(os)}</span></div>`:''}
     ${prazoStr}
     <div class="detail-row"><span class="detail-key">Local</span><span class="detail-val">${os.local||'—'}</span></div>
+    <div class="detail-row"><span class="detail-key">Participantes</span><span class="detail-val">${os.participantes?os.participantes.toLocaleString('pt-BR'):'—'} <button class="btn btn-ghost btn-sm" style="padding:0 6px;margin-left:4px" onclick="editarParticipantes(${os.id})" title="Editar">✏️</button></span></div>
     <div class="detail-row"><span class="detail-key">Produtor</span><span class="detail-val">${os.produtor||'—'}</span></div>
     <div class="detail-row"><span class="detail-key">Comprador</span><span class="detail-val">${os.comprador||'—'}</span></div>
     <div class="detail-row"><span class="detail-key">Contrato</span><span class="detail-val" style="font-size:11px">${os.contrato}</span></div>
@@ -2718,7 +2749,8 @@ function openDetail(id){
   }
   if(os.status==='EM_CADASTRAMENTO'){
     // Proposta Inicial vem no Cadastramento; % lucro não mostrada nesta etapa
-    foot.innerHTML+=`<button class="btn btn-info" onclick="gerarProposta(${os.id},'inicial')">📄 Gerar Proposta Inicial</button>`;
+    foot.innerHTML+=`<button class="btn btn-info" onclick="gerarProposta(${os.id},'inicial','completa')" title="Com descritivo dos itens">📄 Proposta Inicial Completa</button>`;
+    foot.innerHTML+=`<button class="btn btn-info" onclick="gerarProposta(${os.id},'inicial','resumida')" title="Somente o nome dos itens">📄 Proposta Inicial Resumida</button>`;
     foot.innerHTML+=`<button class="btn btn-primary" onclick="avancarStatus(${os.id})">Enviar p/ Aprovação →</button>`;
   }else if(os.status==='AGUARDANDO_APROVACAO'){
     // Deve anexar o e-mail de aprovação antes de avançar
@@ -3217,13 +3249,13 @@ async function criarPastasDrive(os){
     else showToast('⚠️ OS criada, mas a pasta no Drive falhou: '+(j.erro||'erro'),'var(--warning)');
   }catch(e){showToast('⚠️ OS criada, mas não foi possível criar a pasta no Drive ('+(e&&e.message||e)+')','var(--warning)');}
 }
-const nomeArquivoProposta=(os,tipo)=>`${os.numero} - ${os.titulo||''}${tipo==='final'?' (Final)':''}`.trim();
-async function enviarPropostaDrive(os,tipo,doc){
+const nomeArquivoProposta=(os,tipo,modo)=>`${os.numero} - ${os.titulo||''}${tipo==='final'?' (Final)':''}${modo==='resumida'?' (Resumida)':''}`.trim();
+async function enviarPropostaDrive(os,tipo,doc,modo){
   if(!DRIVE_PROPOSTAS.url)return {ok:false,naoConfigurado:true};
   try{
     const b64=doc.output('datauristring').split('base64,')[1];
     const resp=await fetch(DRIVE_PROPOSTAS.url,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body:JSON.stringify({token:DRIVE_PROPOSTAS.token,acao:'upload',pastaOS:pastaDaOS(os),subpasta:tipo==='final'?'Proposta Final':'Proposta Inicial',nome:nomeArquivoProposta(os,tipo),pdf:b64})});
+      body:JSON.stringify({token:DRIVE_PROPOSTAS.token,acao:'upload',pastaOS:pastaDaOS(os),subpasta:tipo==='final'?'Proposta Final':'Proposta Inicial',nome:nomeArquivoProposta(os,tipo,modo),pdf:b64})});
     const j=await resp.json();
     if(!j.ok)return {ok:false,erro:j.erro||'erro desconhecido'};
     return {ok:true,nome:j.nome,url:j.url};
@@ -3233,7 +3265,7 @@ async function enviarPropostaDrive(os,tipo,doc){
     try{
       const b64=doc.output('datauristring').split('base64,')[1];
       await fetch(DRIVE_PROPOSTAS.url,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},
-        body:JSON.stringify({token:DRIVE_PROPOSTAS.token,acao:'upload',pastaOS:pastaDaOS(os),subpasta:tipo==='final'?'Proposta Final':'Proposta Inicial',nome:nomeArquivoProposta(os,tipo),pdf:b64})});
+        body:JSON.stringify({token:DRIVE_PROPOSTAS.token,acao:'upload',pastaOS:pastaDaOS(os),subpasta:tipo==='final'?'Proposta Final':'Proposta Inicial',nome:nomeArquivoProposta(os,tipo,modo),pdf:b64})});
       return {ok:false,erro:'o Google não confirmou o recebimento. Confira a pasta Eventos; se o arquivo não estiver lá, o acesso da implantação do script está restrito (veja Implantar > Gerenciar implantações: Quem pode acessar = Qualquer pessoa).'};
     }catch(e2){return {ok:false,erro:String(e2&&e2.message||e2)};}
   }
@@ -3290,7 +3322,8 @@ function licInfoDoItem(os,it){
   return{num:li.num,det:(c&&c.detalhamento)||''};
 }
 
-async function gerarPropostaPDF(os,tipo){
+async function gerarPropostaPDF(os,tipo,modo){
+  modo=modo||'completa';
   const its=(os.cad_itens||[]).filter(i=>i.descricao||cadTotal(i)>0);
   if(!its.length){showToast('⚠️ Cadastre ao menos um item para gerar a proposta.','var(--warning)');return false;}
   try{await carregarPDFLibs();}catch(e){showToast('⚠️ Não foi possível carregar o gerador de PDF. Verifique a internet e tente de novo.','var(--danger)');return false;}
@@ -3338,14 +3371,19 @@ async function gerarPropostaPDF(os,tipo){
   const wNome=doc.getTextWidth(pdfTxt(EMPRESA.nome.replace(/\s+(Ltda|LTDA|S\/A|ME|EPP)\.?$/,'').toUpperCase()));
   doc.text(' apresenta a proposta comercial para atender a:',M+wNome,y);
   y+=3.5;
+  const lic=(state.licitacoes||[]).find(l=>l.ata===os.contrato)||{};
+  const rp=lic.responsavel||{};
+  const respTxt=[rp.nome,rp.telefone,rp.email].filter(Boolean).join('  |  ')||'-';
   const linhas=[['Evento:',os.titulo||'-'],['Data:',fmtDatas(os)+(fmtHoras(os)?'   |   Horário: '+fmtHoras(os):'')],['Local:',os.local||'-']];
+  if(os.participantes>0)linhas.push(['Público estimado:',os.participantes.toLocaleString('pt-BR')+' participantes']);
+  linhas.push(['Contrato nº:',lic.contrato||os.contrato||'-'],['Órgão:',lic.orgao||'-'],['Responsável:',respTxt]);
   const hBox=linhas.length*5.4+5;
   doc.setFillColor(...CLARA);doc.roundedRect(M,y,UW,hBox,1.6,1.6,'F');
   doc.setFillColor(...COR);doc.rect(M,y,1.4,hBox,'F');
   linhas.forEach((l,i)=>{
     const yy=y+6+i*5.4;
     doc.setFont('helvetica','bold');doc.setFontSize(8.8);doc.text(pdfTxt(l[0]),M+5,yy);
-    doc.setFont('helvetica','normal');doc.text(pdfTxt(l[1]),M+19,yy);
+    doc.setFont('helvetica','normal');doc.text(pdfTxt(l[1]),M+36,yy);
   });
   y+=hBox+6;
 
@@ -3359,7 +3397,7 @@ async function gerarPropostaPDF(os,tipo){
     g.itens.forEach(it=>{
       seq++;const inf=licInfoDoItem(os,it);const t=cadTotal(it);sub+=t;total+=t;
       body.push([{content:String(inf.num!=null&&inf.num!==''?inf.num:seq),_z:seq%2===0},
-        {content:'',_nome:pdfTxt(it.descricao||'-'),_det:pdfTxt((inf.det||'').replace(/\s+/g,' ').trim().slice(0,170)+((inf.det||'').length>170?'...':''))},
+        {content:'',_nome:pdfTxt(it.descricao||'-'),_det:modo==='resumida'?'':pdfTxt((inf.det||'').replace(/\s+/g,' ').trim().slice(0,170)+((inf.det||'').length>170?'...':''))},
         brQtd(it.qtd||1),brQtd(it.dias||1),brl(it.unit),brl(t)]);
     });
     body.push([{content:'Subtotal '+pdfTxt(secCurta(g.nome)),colSpan:5,styles:{halign:'right',fontStyle:'italic',textColor:CINZA,fontSize:7.6}},{content:brl(sub),styles:{fontStyle:'bold',textColor:CINZA,fontSize:7.8,halign:'right'}}]);
@@ -3415,10 +3453,11 @@ async function gerarPropostaPDF(os,tipo){
   let oy=fy;
   obs.forEach(o=>{const ls=doc.splitTextToSize(pdfTxt(o),UW-24);doc.text(ls,M+22,oy);oy+=ls.length*3.7+0.8;});
   fy=oy+10;
-  precisa(26);
+  precisa(30);
   doc.setTextColor(...TXT);doc.setFontSize(8.6);doc.text('Atenciosamente,',M,fy);
   doc.setDrawColor(...CINZA);doc.setLineWidth(.25);doc.line(M,fy+16,M+70,fy+16);
   doc.setFont('helvetica','bold');doc.text(pdfTxt(EMPRESA.assinante),M,fy+20.5);
+  doc.setFont('helvetica','normal');doc.setTextColor(...CINZA);doc.text(pdfTxt('Cliente: '+(os.cliente||'-')),M,fy+25);doc.setTextColor(...TXT);
 
   // rodapé em todas as páginas
   const np=doc.getNumberOfPages();
@@ -3430,19 +3469,19 @@ async function gerarPropostaPDF(os,tipo){
     doc.text(`Página ${i} de ${np}`,W-M,291,{align:'right'});
   }
   // cópia local (nome sem caracteres proibidos em arquivo) + envio para a pasta Eventos do Drive
-  doc.save(nomeArquivoProposta(os,tipo).replace(/[\\/:*?"<>|]/g,'-')+'.pdf');
+  doc.save(nomeArquivoProposta(os,tipo,modo).replace(/[\\/:*?"<>|]/g,'-')+'.pdf');
   showToast('☁️ Salvando na pasta Eventos do Drive...','var(--info)');
-  const r=await enviarPropostaDrive(os,tipo,doc);
+  const r=await enviarPropostaDrive(os,tipo,doc,modo);
   return r;
 }
 
-async function gerarProposta(id,tipo){
+async function gerarProposta(id,tipo,modo){
   const os=state.ordens.find(o=>o.id===id);if(!os)return;
   if(currentUser.perfil!==FIN&&!podeEtapa(os))return denyEtapa(os);
-  const titulo=tipo==='inicial'?'PROPOSTA INICIAL':tipo==='final'?'PROPOSTA FINAL':'RELATÓRIO DE PRODUÇÃO';
+  const titulo=tipo==='inicial'?(modo==='resumida'?'PROPOSTA INICIAL RESUMIDA':'PROPOSTA INICIAL COMPLETA'):tipo==='final'?'PROPOSTA FINAL':'RELATÓRIO DE PRODUÇÃO';
   let sufixo='';
   if(tipo==='inicial'||tipo==='final'){
-    const r=await gerarPropostaPDF(os,tipo);
+    const r=await gerarPropostaPDF(os,tipo,modo||'completa');
     if(!r)return;
     if(r.ok){showToast(`☁️ Salva no Drive (pasta Eventos): ${r.nome}`,'var(--success)');sufixo=' (PDF + Drive)';}
     else if(r.naoConfigurado){showToast('📄 PDF baixado. A pasta do Drive ainda não está configurada.','var(--warning)');sufixo=' (PDF)';}
@@ -3453,6 +3492,17 @@ async function gerarProposta(id,tipo){
   }
   os.logs.push({acao:`${titulo} gerada${sufixo}`,user:usuarioNome(),dt:nowDt()});
   dbUpdate('ordens_servico',os.id,{logs:os.logs},'log da proposta');
+}
+
+async function editarParticipantes(id){
+  if(!can('editarCad'))return deny();
+  const os=state.ordens.find(o=>o.id===id);if(!os)return;
+  const v=prompt('Número de participantes (público estimado):',os.participantes||'');
+  if(v===null)return;
+  const n=parseInt(v);if(isNaN(n)||n<0){showToast('⚠️ Informe um número válido.','var(--warning)');return;}
+  const ok=await dbUpdate('ordens_servico',os.id,{participantes:n},'participantes',true);
+  if(ok===false||(_lastDbErr&&/participantes/.test(_lastDbErr.message||''))){showToast('⚠️ Não foi possível salvar no banco. Rode o maestro_schema_v7.sql no Supabase.','var(--warning)');}
+  os.participantes=n;openDetail(id);
 }
 
 function gerarNF(id){
@@ -3691,7 +3741,7 @@ function openNovaLic(){
   const st=document.getElementById('lic-import-status');if(st)st.style.display='none';
   _licItemCount=0;
   document.getElementById('lic-itens-body').innerHTML='';
-  ['lic-ata','lic-orgao','lic-objeto','lic-contrato','lic-inicio','lic-fim'].forEach(x=>{const e=document.getElementById(x);if(e)e.value='';});
+  ['lic-ata','lic-orgao','lic-objeto','lic-contrato','lic-inicio','lic-fim','lic-resp-nome','lic-resp-tel','lic-resp-email'].forEach(x=>{const e=document.getElementById(x);if(e)e.value='';});
   openModal('modal-lic');
 }
 
@@ -3714,6 +3764,16 @@ function calcLicPct(idx){
   if(el&&vata>0){const pct=((vata-vitem)/vata*100).toFixed(1);el.innerHTML=pctPill(pct);}
 }
 
+async function insLic(row){
+  row.responsavel={nome:document.getElementById('lic-resp-nome').value.trim(),telefone:document.getElementById('lic-resp-tel').value.trim(),email:document.getElementById('lic-resp-email').value.trim()};
+  let sv=await dbInsert('licitacoes',row,'criar licitação',true);
+  if(!sv&&/responsavel/.test((_lastDbErr&&_lastDbErr.message)||'')){
+    const r2={...row};delete r2.responsavel;
+    sv=await dbInsert('licitacoes',r2,'criar licitação');
+    if(sv){sv.responsavel=row.responsavel;showToast('⚠️ Responsável NÃO salvo no banco. Rode o maestro_schema_v7.sql no Supabase.','var(--warning)');}
+  }else if(!sv){dbErr('criar licitação',_lastDbErr);}
+  return sv;
+}
 async function salvarLic(){
   if(!(can('editarLic')))return deny();
   const ata=document.getElementById('lic-ata').value.trim();
@@ -3726,7 +3786,7 @@ async function salvarLic(){
     const row={ata,orgao,objeto:document.getElementById('lic-objeto').value.trim(),contrato:document.getElementById('lic-contrato')?.value.trim()||'',
       inicio:document.getElementById('lic-inicio').value,fim:document.getElementById('lic-fim').value,status:'ATIVO',
       itens:montarLicItens(m.itens),fonte:m.nomeArquivo,catalogo:m.itens};
-    const sv=await dbInsert('licitacoes',row,'criar licitação');
+    const sv=await insLic(row);
     if(!sv)return;
     const nl=toLic(sv);state.licitacoes.push(nl);
     state.catalogo_itens=nl.catalogo.length?nl.catalogo:m.itens;
@@ -3741,7 +3801,7 @@ async function salvarLic(){
     itens.push({categoria:document.getElementById(`li-cat-${idx}`)?.value,fornecedor:'—',valor_ata:parseFloat(document.getElementById(`li-vata-${idx}`)?.value)||0,valor_item:parseFloat(document.getElementById(`li-vitem-${idx}`)?.value)||0});
   });
   itens.push({categoria:'FRETE',fornecedor:'—',valor_ata:0,valor_item:0});
-  const savedL=await dbInsert('licitacoes',{ata,orgao,objeto:document.getElementById('lic-objeto').value.trim(),contrato:document.getElementById('lic-contrato')?.value.trim()||'',inicio:document.getElementById('lic-inicio').value,fim:document.getElementById('lic-fim').value,status:'ATIVO',itens},'criar licitação');
+  const savedL=await insLic({ata,orgao,objeto:document.getElementById('lic-objeto').value.trim(),contrato:document.getElementById('lic-contrato')?.value.trim()||'',inicio:document.getElementById('lic-inicio').value,fim:document.getElementById('lic-fim').value,status:'ATIVO',itens},'criar licitação');
   if(!savedL)return;
   state.licitacoes.push(toLic(savedL));
   closeModal('modal-lic');showToast('✅ Licitação criada!');renderLicitacoes();
