@@ -757,6 +757,7 @@ select option{background:var(--surface2)}
             <input type="file" id="rel-fotos" accept="image/*" multiple style="display:none" onchange="relAdd(this.files);this.value=''"></label>
           <div id="rel-thumbs" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:10px"></div>
           <div id="rel-info" style="font-size:11px;color:var(--muted);margin-top:6px"></div>
+          <button class="btn btn-warning" style="margin-top:10px" onclick="gerarRelatorioOS(window._relOS,'foto')">📷 Gerar Relatório Fotográfico e enviar ao Drive</button>
         </div>
       </div>
       <!-- Em Cadastramento: tabela de itens; outros status: OCs vinculadas -->
@@ -2861,7 +2862,7 @@ function openDetail(id){
     foot.innerHTML+=`<button class="btn btn-ghost" style="border:1px solid var(--accent);color:var(--accent)" onclick="abrirVinculo(${os.id},-1)">🔗 Vincular Fornecedor</button>`;
     foot.innerHTML+=`<button class="btn btn-primary" onclick="avancarStatus(${os.id})">Aprovar →</button>`;
   }else if(os.status==='APROVADO'){
-    foot.innerHTML+=`<button class="btn btn-warning" onclick="gerarRelatorioOS(${os.id})">📋 Gerar Relatório</button>`;
+    foot.innerHTML+=`<button class="btn btn-warning" onclick="gerarRelatorioOS(${os.id},'prod')">📋 Relatório Produção</button>`;
     foot.innerHTML+=`<button class="btn btn-primary" onclick="avancarStatus(${os.id})">Finalizar →</button>`;
   }else if(os.status==='FINALIZADO'){
     foot.innerHTML+=`<button class="btn btn-info" onclick="gerarProposta(${os.id},'final')">📋 Gerar Proposta Final</button>`;
@@ -3332,7 +3333,7 @@ async function avancarStatus(id){
   if(!canAvancar(os))return denyEtapa(os);
   const novoStatus=NEXT_STATUS[os.status];
   if(os.status==='APROVADO'&&!(os.logs||[]).some(l=>/^Relatório Fotográfico gerado/.test(l.acao||''))){
-    showToast('📷 O Relatório Fotográfico é obrigatório: adicione as fotos e clique em "Gerar Relatório" antes de finalizar.','var(--warning)');return;
+    showToast('📷 O Relatório Fotográfico é obrigatório: adicione as fotos e clique em "Gerar Relatório Fotográfico" antes de finalizar.','var(--warning)');return;
   }
   if(os.status==='EM_COTACAO'){
     const its=os.cad_itens||[];
@@ -3674,7 +3675,7 @@ function relRender(id){
   box.innerHTML=l.map((f,i)=>`<div style="position:relative;border:1px solid var(--border);border-radius:8px;overflow:hidden"><img src="${f.url}" alt="" style="width:100%;height:84px;object-fit:cover;display:block"><button class="btn btn-ghost btn-sm" style="position:absolute;top:3px;right:3px;padding:0 6px;background:rgba(0,0,0,.6);color:#fff" onclick="relRemover(${id},${i})" title="Remover">✕</button></div>`).join('');
   const os=state.ordens.find(o=>o.id===id);
   const ja=os&&(os.logs||[]).some(x=>/^Relatório Fotográfico gerado/.test(x.acao||''));
-  document.getElementById('rel-info').textContent=l.length?`${l.length} foto(s) selecionada(s). Clique em "Gerar Relatório" para criar o PDF e salvar no Drive.`:(ja?'✅ Relatório Fotográfico já gerado para esta OS. Adicione novas fotos para gerar outro.':'Nenhuma foto adicionada ainda.');
+  document.getElementById('rel-info').textContent=l.length?`${l.length} foto(s) selecionada(s). Clique em "Gerar Relatório Fotográfico" para criar o PDF e salvar no Drive.`:(ja?'✅ Relatório Fotográfico já gerado para esta OS. Adicione novas fotos para gerar outro.':'Nenhuma foto adicionada ainda.');
 }
 function relRemover(id,i){(_relFotos[id]||[]).splice(i,1);relRender(id);}
 function relRedimensionar(file){
@@ -3698,11 +3699,14 @@ async function relAdd(files){
   relRender(id);
   showToast(falhas?`⚠️ ${falhas} arquivo(s) não puderam ser lidos (HEIC não é suportado pelo navegador; use JPG/PNG).`:`📷 ${arr.length} foto(s) adicionada(s)`,falhas?'var(--warning)':'var(--success)');
 }
-async function gerarRelatorioOS(id){
+async function gerarRelatorioOS(id,modo){
   const os=state.ordens.find(o=>o.id===id);if(!os)return;
   if(!podeEtapa(os))return denyEtapa(os);
+  const foto=modo==='foto';
   const fotos=_relFotos[id]||[];
-  if(!fotos.length){showToast('📷 Adicione ao menos uma foto: o Relatório Fotográfico é obrigatório.','var(--warning)');return;}
+  const txt=(os._relTexto||'').trim();
+  if(foto&&!fotos.length){showToast('📷 Adicione ao menos uma foto para gerar o Relatório Fotográfico.','var(--warning)');return;}
+  if(!foto&&!txt){showToast('📄 Escreva o texto do Relatório de Produção antes de gerar.','var(--warning)');return;}
   try{await carregarPDFLibs();}catch(e){showToast('⚠️ Não foi possível carregar o gerador de PDF.','var(--danger)');return;}
   const {jsPDF}=window.jspdf;const COR=EMPRESA.cor,W=210,M=14;
   const cab=(doc,tit)=>{
@@ -3714,41 +3718,35 @@ async function gerarRelatorioOS(id){
     return y+3;
   };
   const rodape=doc=>{const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(120);doc.text(pdfTxt(`${os.numero} - página ${i}/${n}`),W/2,290,{align:'center'});}};
-  // --- Relatório Fotográfico
-  const d1=new jsPDF({unit:'mm',format:'a4'});let y=cab(d1,'RELATÓRIO FOTOGRÁFICO');
-  const cw=(W-2*M-6)/2,maxh=70;let col=0,linhaH=0;
-  fotos.forEach((f,i)=>{
-    let w=cw,h=cw*f.h/f.w;if(h>maxh){h=maxh;w=maxh*f.w/f.h;}
-    if(col===0&&y+maxh>282){d1.addPage();y=18;}
-    const x=M+col*(cw+6)+(cw-w)/2;
-    d1.addImage(f.url,'JPEG',x,y,w,h);
-    d1.setFontSize(7.5);d1.setTextColor(120);d1.text(pdfTxt(`Foto ${i+1}`),M+col*(cw+6),y+maxh+3.5);
-    col++;if(col===2){col=0;y+=maxh+9;}
-  });
-  rodape(d1);
-  const nomeFoto=`${os.numero} - ${os.titulo||''} (Relatório Fotográfico)`.trim();
-  d1.save(nomeFoto.replace(/[\/:*?"<>|]/g,'-')+'.pdf');
-  const r1=await enviarArquivoDrive(os,'Relatório Fotográfico',nomeFoto,d1.output('datauristring').split('base64,')[1]);
-  let msg='';
-  // --- Relatório de Produção (somente se houver texto)
-  const txt=(os._relTexto||'').trim();let r2=null;
-  if(txt){
-    const d2=new jsPDF({unit:'mm',format:'a4'});let y2=cab(d2,'RELATÓRIO DE PRODUÇÃO');
-    d2.setFont('helvetica','normal');d2.setFontSize(10);
-    d2.splitTextToSize(pdfTxt(txt),W-2*M).forEach(l=>{if(y2>282){d2.addPage();y2=18;}d2.text(l,M,y2);y2+=5.2;});
-    rodape(d2);
-    const nomeProd=`${os.numero} - ${os.titulo||''} (Relatório de Produção)`.trim();
-    d2.save(nomeProd.replace(/[\/:*?"<>|]/g,'-')+'.pdf');
-    r2=await enviarArquivoDrive(os,'Relatório de Produção',nomeProd,d2.output('datauristring').split('base64,')[1]);
+  const doc=new jsPDF({unit:'mm',format:'a4'});
+  const rotulo=foto?'Relatório Fotográfico':'Relatório de Produção';
+  let y=cab(doc,rotulo.toUpperCase());
+  if(foto){
+    const cw=(W-2*M-6)/2,maxh=70;let col=0;
+    fotos.forEach((f,i)=>{
+      let w=cw,h=cw*f.h/f.w;if(h>maxh){h=maxh;w=maxh*f.w/f.h;}
+      if(col===0&&y+maxh>282){doc.addPage();y=18;}
+      const x=M+col*(cw+6)+(cw-w)/2;
+      doc.addImage(f.url,'JPEG',x,y,w,h);
+      doc.setFontSize(7.5);doc.setTextColor(120);doc.text(pdfTxt(`Foto ${i+1}`),M+col*(cw+6),y+maxh+3.5);
+      col++;if(col===2){col=0;y+=maxh+9;}
+    });
+  }else{
+    doc.setFont('helvetica','normal');doc.setFontSize(10);
+    doc.splitTextToSize(pdfTxt(txt),W-2*M).forEach(l=>{if(y>282){doc.addPage();y=18;}doc.text(l,M,y);y+=5.2;});
   }
-  const drive=r=>r?(r.ok?'Drive ✔':(r.naoConfigurado?'PDF':'falha no Drive')):'';
-  os.logs.push({acao:`Relatório Fotográfico gerado (${fotos.length} foto(s); ${drive(r1)})`,user:usuarioNome(),dt:nowDt()});
-  if(r2)os.logs.push({acao:`Relatório de Produção gerado (${drive(r2)})`,user:usuarioNome(),dt:nowDt()});
+  rodape(doc);
+  const nome=`${os.numero} - ${os.titulo||''} (${rotulo})`.trim();
+  doc.save(nome.replace(/[\/:*?"<>|]/g,'-')+'.pdf');
+  const r=await enviarArquivoDrive(os,rotulo,nome,doc.output('datauristring').split('base64,')[1]);
+  const drv=r.ok?'Drive ✔':(r.naoConfigurado?'PDF':'falha no Drive');
+  os.logs.push({acao:foto?`Relatório Fotográfico gerado (${fotos.length} foto(s); ${drv})`:`Relatório de Produção gerado (${drv})`,user:usuarioNome(),dt:nowDt()});
   dbUpdate('ordens_servico',os.id,{logs:os.logs},'log do relatório');
-  _relFotos[id]=[];relRender(id);
-  if(r1.ok)showToast('☁️ Relatório salvo no Drive (pasta Relatório Fotográfico)'+(r2&&r2.ok?' e Relatório de Produção':''),'var(--success)');
-  else if(r1.naoConfigurado)showToast('📄 PDF baixado. A pasta do Drive não está configurada.','var(--warning)');
-  else showToast('⚠️ PDF baixado, mas não foi possível salvar no Drive: '+r1.erro,'var(--danger)');
+  if(foto){_relFotos[id]=[];}
+  relRender(id);
+  if(r.ok)showToast(`☁️ ${rotulo} salvo no Drive`,'var(--success)');
+  else if(r.naoConfigurado)showToast('📄 PDF baixado. A pasta do Drive não está configurada.','var(--warning)');
+  else showToast('⚠️ PDF baixado, mas não foi possível salvar no Drive: '+r.erro,'var(--danger)');
 }
 
 async function editarParticipantes(id){
