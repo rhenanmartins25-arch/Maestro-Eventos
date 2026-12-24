@@ -566,6 +566,7 @@ select option{background:var(--surface2)}
                 <input type="file" accept=".xlsx,.xls" style="display:none" onchange="importarSimulador(this)">
               </label>
               <button class="btn btn-ghost btn-sm" style="border:1px solid var(--border);font-size:12px" onclick="novaAnaliseSimulador()">🔄 Nova Análise</button>
+              <button class="btn btn-ghost btn-sm" style="border:1px solid var(--border);font-size:12px" onclick="limparSimulador()">🧹 Limpar</button>
             </div>
           </div>
           <p style="margin-top:4px">Analisa se um novo valor de ata é viável com base no histórico de compras. Proposta Ideal = custo médio ÷ 0,6 (lucro 40%)</p>
@@ -2671,6 +2672,16 @@ function simRender(rows,titulo){
   const pct=r=>{if(r.lucro===null)return '<span style="color:var(--muted)">—</span>';const v=r.lucro.toFixed(1)+'%'+(r.porHist?' (hist.)':'');
     return r.lucro>=40?`<span style="color:var(--success);font-weight:600">✅ ${v}</span>`:r.lucro>=20?`<span style="color:var(--warning);font-weight:600">⚠️ ${v}</span>`:`<span style="color:var(--danger);font-weight:600">🔴 ${v}</span>`;};
   const comF=rows.filter(r=>r.forn.length).length;
+  const totVenda=rows.reduce((a,r)=>a+r.vTotal,0);
+  const cb=rows.filter(r=>r.lucro!==null);
+  const baseVenda=cb.reduce((a,r)=>a+r.vTotal,0),baseCusto=cb.reduce((a,r)=>a+r.qtd*(r.custo!=null?r.custo:r.avg),0);
+  const lucroTot=baseVenda>0?(baseVenda-baseCusto)/baseVenda*100:null;
+  const rodape=`<tfoot><tr style="border-top:2px solid var(--border);font-weight:700">
+    <td colspan="5" style="padding-top:8px">TOTAL GERAL (${rows.length} itens)</td>
+    <td style="padding-top:8px">${brMoney(totVenda)}</td>
+    <td style="padding-top:8px;color:var(--muted);font-weight:400">${cb.length?'Custo: '+brMoney(baseCusto):'—'}</td>
+    <td style="padding-top:8px">${lucroTot===null?'—':pct({lucro:lucroTot,porHist:false})}</td></tr>
+    ${cb.length<rows.length?`<tr><td colspan="8" style="color:var(--muted);font-weight:400;font-size:10px">% total calculado sobre os ${cb.length} itens com custo (${brMoney(baseVenda)}); ${rows.length-cb.length} sem fornecedor/histórico ficaram de fora.</td></tr>`:''}</tfoot>`;
   el.innerHTML=`<div style="margin-top:16px;font-size:12px;font-weight:600;color:var(--muted);border-top:1px solid var(--border);padding-top:12px">ANÁLISE ITEM A ITEM — ${esc(titulo)} (${rows.length} itens · ${comF} com fornecedor cadastrado)</div>
   <div style="overflow-x:auto"><table style="width:100%;font-size:11px;margin-top:8px">
     <thead><tr><th>Item</th><th>Descrição</th><th>Unidade</th><th>Qtd</th><th>Valor unitário</th><th>R$ Total</th><th>Valor fornecedores</th><th>% Lucro</th></tr></thead>
@@ -2679,8 +2690,15 @@ function simRender(rows,titulo){
       <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.nome+(r.det?' — '+r.det:''))}">${esc(r.nome)}</td>
       <td>${esc(r.un)}</td><td>${r.qtd}</td><td>${brMoney(r.vUnit)}</td><td>${brMoney(r.vTotal)}</td>
       <td title="${esc(r.forn.map(f=>f.forn+' ('+f.item+'): '+brMoney(f.custo)).join('\n'))}">${r.forn.length?`<b>${brMoney(r.custo)}</b> <span style="color:var(--muted)">${esc(r.forn[0].forn)} · ${esc(r.forn[0].item)}${r.forn.length>1?' +'+(r.forn.length-1):''}</span>`:'<span style="color:var(--muted)">Sem fornecedor</span>'}</td>
-      <td>${pct(r)}</td></tr>`).join('')}</tbody></table></div>
+      <td>${pct(r)}</td></tr>`).join('')}</tbody>${rodape}</table></div>
   <div style="font-size:11px;color:var(--muted);margin-top:6px">O valor do fornecedor é o menor custo cadastrado em Fornecedores para um item com o mesmo nome. Sem fornecedor, o % de lucro usa a média histórica de compras da categoria, quando houver.</div>`;
+}
+function limparSimulador(){
+  document.getElementById('sim-categoria').value='';
+  document.getElementById('sim-valor').value='';
+  document.getElementById('sim-result').style.display='none';
+  const t=document.getElementById('sim-planilha-result');if(t){t.style.display='none';t.innerHTML='';}
+  showToast('🧹 Simulador limpo','var(--muted)');
 }
 function novaAnaliseSimulador(){
   document.getElementById('sim-categoria').value='';
