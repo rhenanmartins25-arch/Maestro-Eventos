@@ -877,6 +877,14 @@ select option{background:var(--surface2)}
 </div>
 
 <!-- Nova Licitação -->
+<div class="modal-bg" id="modal-perm">
+  <div class="modal" style="max-width:720px">
+    <div class="modal-header"><span class="modal-title" id="perm-title">🔐 Permissões</span><button class="modal-close" onclick="closeModal('modal-perm')">✕</button></div>
+    <div class="modal-body" id="perm-body" style="max-height:68vh;overflow:auto"></div>
+    <div class="modal-footer" style="justify-content:space-between"><button class="btn btn-ghost" onclick="permRestaurar()">↺ Restaurar padrão do perfil</button><span style="display:flex;gap:8px"><button class="btn btn-ghost" onclick="closeModal('modal-perm')">Cancelar</button><button class="btn btn-primary" onclick="salvarPermissoes()">💾 Salvar permissões</button></span></div>
+  </div>
+</div>
+
 <div class="modal-bg" id="modal-user">
   <div class="modal" style="max-width:480px">
     <div class="modal-header"><span class="modal-title">👤 Novo usuário</span><button class="modal-close" onclick="closeModal('modal-user')">✕</button></div>
@@ -1180,11 +1188,16 @@ const PERM_ONCLICK=[
 ];
 let currentUser=null;
 const usuarioNome=()=>currentUser?currentUser.nome:'—';
-const podeTela=t=>!!currentUser&&(PERMISSOES.telas[currentUser.perfil]||[]).includes(t);
-const can=a=>!!currentUser&&(PERMISSOES.acoes[a]||[]).includes(currentUser.perfil);
+const permTelaPadrao=(pf,t)=>(PERMISSOES.telas[pf]||[]).includes(t);
+const permAcaoPadrao=(pf,a)=>(PERMISSOES.acoes[a]||[]).includes(pf);
+const permEtapasPadrao=pf=>PERMISSOES.etapas[pf];
+function permOv(){return(currentUser&&currentUser.perfil!==ADM&&currentUser.permissoes)||{};}
+const podeTela=t=>{if(!currentUser)return false;const o=permOv().telas;return(o&&o[t]!==undefined)?!!o[t]:permTelaPadrao(currentUser.perfil,t);};
+const can=a=>{if(!currentUser)return false;const o=permOv().acoes;return(o&&o[a]!==undefined)?!!o[a]:permAcaoPadrao(currentUser.perfil,a);};
 const podeEtapa=os=>{
   if(!currentUser||!os)return false;
-  const e=PERMISSOES.etapas[currentUser.perfil];
+  const ov=permOv().etapas;
+  const e=Array.isArray(ov)?ov:PERMISSOES.etapas[currentUser.perfil];
   return e==='*'||(e||[]).includes(os.status);
 };
 const canAvancar=podeEtapa;
@@ -1223,7 +1236,7 @@ async function iniciarSessao(user){
   if(!prof.ativo||!prof.perfil){
     showLogin('Seu acesso ainda não foi liberado. Peça ao administrador para definir seu perfil.',true);return;
   }
-  currentUser={id:prof.id,nome:prof.nome,email:prof.email,perfil:prof.perfil};
+  currentUser={id:prof.id,nome:prof.nome,email:prof.email,perfil:prof.perfil,permissoes:(prof.permissoes&&typeof prof.permissoes==='object')?prof.permissoes:{}};
   hideLogin();
   document.getElementById('user-name').textContent=currentUser.nome;
   document.getElementById('user-role').textContent=PERFIS[currentUser.perfil];
@@ -1310,9 +1323,62 @@ async function renderUsuarios(){
       <td style="color:var(--muted)">${u.email||''}</td>
       <td><select ${eu?'disabled title="Você não pode alterar o próprio perfil"':''} onchange="salvarUsuario('${u.id}',{perfil:this.value||null})">${opts}</select></td>
       <td><input type="checkbox" style="width:auto" ${u.ativo?'checked':''} ${eu?'disabled':''} onchange="salvarUsuario('${u.id}',{ativo:this.checked})"></td>
-      <td><button class="btn btn-ghost btn-sm" onclick="redefinirSenhaUsuario('${u.id}')">🔑 Senha</button></td>
+      <td style="white-space:nowrap">${(u.perfil&&u.perfil!==ADM)?`<button class="btn btn-ghost btn-sm" style="${permContaAjustes(u)?'border-color:var(--accent);color:var(--accent)':''}" onclick="abrirPermissoes('${u.id}')">🔐 Permissões${permContaAjustes(u)?` <span style="background:var(--accent);color:#fff;border-radius:8px;padding:0 6px;font-size:10px">${permContaAjustes(u)}</span>`:''}</button> `:''}<button class="btn btn-ghost btn-sm" onclick="redefinirSenhaUsuario('${u.id}')">🔑 Senha</button></td>
     </tr>`;
   }).join('')||'<tr><td colspan="5" style="color:var(--muted)">Nenhum usuário.</td></tr>';
+}
+
+const PERM_TELAS=[['dashboard','📊 Dashboard'],['kanban','🗂️ Kanban'],['ordens','📋 Ordens de Serviço'],['fornecedores','🏢 Fornecedores'],['licitacoes','📜 Licitações'],['usuarios','👤 Usuários'],['financeiro','💰 Financeiro'],['afaturar','🧾 A Faturar'],['compras','🛒 Compras / OC'],['analise','📈 Análise de Lucro']];
+const PERM_ACOES=[['criarOS','Criar OS'],['editarCad','Editar cadastro e itens'],['gerarProposta','Gerar proposta (PDF)'],['anexarProposta','Anexar proposta aceita'],['vincularForn','Vincular fornecedor'],['criarOC','Criar ordem de compra'],['enviarFin','Enviar OC p/ financeiro'],['pagar','Marcar pagamento'],['editarForn','Editar fornecedores'],['editarLic','Editar licitações'],['voltarOS','Voltar etapa da OS'],['excluirOS','Excluir OS'],['gerarNF','Gerar NF / faturar'],['gerenciarUsuarios','Gerenciar usuários']];
+const PERM_ETAPAS=[['EM_CADASTRAMENTO','Cadastramento',['EM_CADASTRAMENTO']],['AGUARDANDO_APROVACAO','Aguard. aprovação',['AGUARDANDO_APROVACAO']],['EM_COTACAO','Em cotação',['EM_COTACAO']],['APROVADO','Aprovado',['APROVADO']],['FINAL','Finalizado',['EM_PRODUCAO','FINALIZADO']]];
+let _permUid=null;
+function permContaAjustes(u){
+  const o=u&&u.permissoes;if(!o||typeof o!=='object')return 0;
+  return Object.keys(o.telas||{}).length+Object.keys(o.acoes||{}).length+(Array.isArray(o.etapas)?1:0);
+}
+function abrirPermissoes(id){
+  if(!can('gerenciarUsuarios'))return deny();
+  const u=state.usuarios.find(x=>x.id===id);if(!u||!u.perfil||u.perfil===ADM)return;
+  _permUid=id;
+  const o=(u.permissoes&&typeof u.permissoes==='object')?u.permissoes:{};
+  const pf=u.perfil;
+  document.getElementById('perm-title').innerHTML='🔐 Permissões — '+catEsc(u.nome||'')+' <span style="color:var(--muted);font-weight:400">('+PERFIS[pf]+')</span>';
+  const sw=(grp,k,rot,def,ov)=>{const on=ov!==undefined?ov:def;return`<label class="permsw" data-def="${def?1:0}" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border:1px solid ${ov!==undefined&&ov!==def?'var(--accent)':'var(--border)'};border-radius:8px;cursor:pointer"><span>${rot}${ov!==undefined&&ov!==def?' <em style="color:var(--accent);font-style:normal;font-size:10px">· alterado</em>':''}</span><input type="checkbox" style="width:auto" data-grp="${grp}" data-k="${k}" ${on?'checked':''} onchange="permMarca(this)"></label>`;};
+  const gr=h=>`<div style="font-size:11px;font-weight:600;color:var(--accent);text-transform:uppercase;letter-spacing:.05em;margin:14px 0 6px">${h}</div>`;
+  const etDef=permEtapasPadrao(pf),etOv=Array.isArray(o.etapas)?o.etapas:null,etAtual=etOv||(Array.isArray(etDef)?etDef:[]);
+  document.getElementById('perm-body').innerHTML=
+    `<div style="font-size:12px;color:var(--muted)">Parte do padrão do perfil. Tudo que você mudar vale só para este usuário e passa a valer no próximo carregamento do sistema dele.</div>`+
+    gr('Telas que aparecem no menu')+`<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${PERM_TELAS.map(([k,r])=>sw('telas',k,r,permTelaPadrao(pf,k),(o.telas||{})[k])).join('')}</div>`+
+    gr('O que pode fazer')+`<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">${PERM_ACOES.map(([k,r])=>sw('acoes',k,r,permAcaoPadrao(pf,k),(o.acoes||{})[k])).join('')}</div>`+
+    gr('Etapas do Kanban em que pode atuar (editar, avançar, voltar)')+`<div style="display:flex;gap:6px;flex-wrap:wrap">${PERM_ETAPAS.map(([k,r,sts])=>{const on=sts.every(x=>etAtual.includes(x));return`<label style="padding:5px 12px;border-radius:999px;border:1px solid ${on?'var(--accent)':'var(--border)'};background:${on?'rgba(99,102,241,.16)':'transparent'};cursor:pointer;font-size:12px"><input type="checkbox" style="display:none" data-grp="etapas" data-k="${k}" ${on?'checked':''} onchange="this.parentElement.style.borderColor=this.checked?'var(--accent)':'var(--border)';this.parentElement.style.background=this.checked?'rgba(99,102,241,.16)':'transparent'">${r}</label>`}).join('')}</div>`;
+  openModal('modal-perm');
+}
+function permMarca(cb){
+  const lb=cb.closest('.permsw');const def=lb.dataset.def==='1';
+  lb.style.borderColor=(cb.checked!==def)?'var(--accent)':'var(--border)';
+}
+function permRestaurar(){
+  const u=state.usuarios.find(x=>x.id===_permUid);if(!u)return;
+  u.permissoes={};abrirPermissoes(_permUid);
+  showToast('↺ Padrão do perfil restaurado. Clique em Salvar para confirmar.');
+}
+async function salvarPermissoes(){
+  if(!can('gerenciarUsuarios'))return deny();
+  const u=state.usuarios.find(x=>x.id===_permUid);if(!u)return;
+  const pf=u.perfil,out={telas:{},acoes:{}};
+  document.querySelectorAll('#perm-body input[data-grp="telas"]').forEach(i=>{const d=permTelaPadrao(pf,i.dataset.k);if(i.checked!==d)out.telas[i.dataset.k]=i.checked;});
+  document.querySelectorAll('#perm-body input[data-grp="acoes"]').forEach(i=>{const d=permAcaoPadrao(pf,i.dataset.k);if(i.checked!==d)out.acoes[i.dataset.k]=i.checked;});
+  const sel=[];document.querySelectorAll('#perm-body input[data-grp="etapas"]').forEach(i=>{if(i.checked)PERM_ETAPAS.find(e=>e[0]===i.dataset.k)[2].forEach(x=>sel.push(x));});
+  const def=permEtapasPadrao(pf)||[];
+  if(sel.slice().sort().join()!==(Array.isArray(def)?def:[]).slice().sort().join())out.etapas=sel;
+  if(!Object.keys(out.telas).length)delete out.telas;
+  if(!Object.keys(out.acoes).length)delete out.acoes;
+  const ok=await dbUpdate('profiles',u.id,{permissoes:out},'salvar permissões',true);
+  if(ok===false||(_lastDbErr&&/permissoes/.test(_lastDbErr.message||''))){
+    showToast('⚠️ Não foi possível salvar. Rode o maestro_schema_v9.sql no Supabase.','var(--warning)');return;
+  }
+  u.permissoes=out;closeModal('modal-perm');renderUsuarios();
+  showToast('✅ Permissões de '+(u.nome||'usuário')+' salvas','var(--success)');
 }
 
 async function chamarAdminUsers(payload){
