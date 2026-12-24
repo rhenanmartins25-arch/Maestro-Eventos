@@ -856,6 +856,27 @@ select option{background:var(--surface2)}
     <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-cat')">Fechar</button><button class="btn btn-primary" onclick="salvarCatForn()">Criar categoria</button></div>
   </div>
 </div>
+<div class="modal-bg" id="modal-sim">
+  <div class="modal" style="max-width:860px">
+    <div class="modal-header"><span class="modal-title">🔄 Nova Análise de Viabilidade</span><button class="modal-close" onclick="closeModal('modal-sim')">✕</button></div>
+    <div class="modal-body">
+      <div class="form-row">
+        <div class="form-group"><label>Nº da Ata / Identificação</label><input id="sm-ata" type="text" placeholder="ATA-2024-00X"></div>
+        <div class="form-group"><label>Órgão</label><input id="sm-orgao" type="text" placeholder="Nome do órgão público"></div>
+      </div>
+      <div class="form-group"><label>Objeto</label><input id="sm-objeto" type="text" placeholder="Descrição do objeto licitado"></div>
+      <div style="border-top:1px solid var(--border);padding-top:14px;margin-top:4px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+          <label style="margin:0;font-size:13px;color:var(--text)">Itens da Análise</label>
+          <button class="btn btn-ghost btn-sm" onclick="addSimItem()">＋ Adicionar Item</button>
+        </div>
+        <table style="width:100%;font-size:12px;margin-bottom:8px;table-layout:fixed"><colgroup><col style="width:22%"><col style="width:27%"><col style="width:14%"><col style="width:12%"><col style="width:17%"><col style="width:8%"></colgroup><thead><tr><th style="text-align:left">Nome do item</th><th style="text-align:left">Detalhamento</th><th style="text-align:left">Unidade</th><th style="text-align:left">Qtd</th><th style="text-align:left">Valor unitário</th><th></th></tr></thead><tbody id="sm-itens-body"></tbody></table>
+        <div style="color:var(--muted);font-size:11px;font-style:italic">A análise compara cada item com o valor cadastrado em Fornecedores e calcula o % de lucro. Nada é salvo como licitação.</div>
+      </div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-sim')">Cancelar</button><button class="btn btn-primary" onclick="analisarManual()">Analisar</button></div>
+  </div>
+</div>
 <div class="modal-bg" id="modal-forn">
   <div class="modal">
     <div class="modal-header"><span class="modal-title" id="forn-modal-title">🏢 Novo Fornecedor</span><button class="modal-close" onclick="closeModal('modal-forn')">✕</button></div>
@@ -2617,14 +2638,90 @@ function simularLicitacao(){
   }).join('');
 }
 
+const _simNorm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+const _simStop=new Set(['de','da','do','das','dos','para','com','em','e','a','o','ou','por','um','uma','no','na','ao','as','os']);
+const _simTok=t=>_simNorm(t).split(' ').filter(w=>w.length>2&&!_simStop.has(w)).map(w=>w.replace(/(es|s)$/,''));
+const _simNum=v=>{if(typeof v==='number')return v;let t=String(v==null?'':v).replace(/[^\d,.\-]/g,'');if(!t)return NaN;if(t.includes(','))t=t.replace(/\./g,'').replace(',','.');return parseFloat(t);};
+function simFornecedores(nome,det){
+  const dt=new Set([..._simTok(nome),..._simTok(det||'')]),nt=new Set(_simTok(nome));
+  const out=[];
+  state.fornecedores.forEach(f=>(f.itens||[]).forEach(i=>{
+    const c=parseFloat(i.custo)||0;if(c<=0)return;
+    const ft=_simTok(i.nome);if(!ft.length)return;
+    const ok=ft.every(w=>dt.has(w))||(nt.size>0&&nt.size<=ft.length&&[...nt].every(w=>ft.includes(w)));
+    if(ok)out.push({forn:f.razao,item:i.nome,custo:c});
+  }));
+  return out.sort((a,b)=>a.custo-b.custo);
+}
+function simLinha(num,nome,det,un,qtd,vUnit,vTotal){
+  const cat=inferirCategoria(nome,det)||'GASTOS_ADM';
+  const forn=simFornecedores(nome,det);
+  const hist=state.ordens_compra.filter(oc=>oc.categoria===cat);
+  const avg=hist.length?hist.map(h=>h.valor).reduce((a,b)=>a+b,0)/hist.length:null;
+  const custo=forn.length?forn[0].custo:null;
+  const base=custo!=null?custo:avg;
+  const lucro=vUnit>0&&base!=null?((vUnit-base)/vUnit*100):null;
+  return {num,nome,det,un,qtd,vUnit,vTotal:vTotal||qtd*vUnit,forn,custo,avg,lucro,porHist:custo==null&&avg!=null};
+}
+function simRender(rows,titulo){
+  let el=document.getElementById('sim-planilha-result');
+  if(!el){el=document.createElement('div');el.id='sim-planilha-result';document.querySelector('.sim-card').appendChild(el);}
+  el.style.display='block';
+  const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+  const pct=r=>{if(r.lucro===null)return '<span style="color:var(--muted)">—</span>';const v=r.lucro.toFixed(1)+'%'+(r.porHist?' (hist.)':'');
+    return r.lucro>=40?`<span style="color:var(--success);font-weight:600">✅ ${v}</span>`:r.lucro>=20?`<span style="color:var(--warning);font-weight:600">⚠️ ${v}</span>`:`<span style="color:var(--danger);font-weight:600">🔴 ${v}</span>`;};
+  const comF=rows.filter(r=>r.forn.length).length;
+  el.innerHTML=`<div style="margin-top:16px;font-size:12px;font-weight:600;color:var(--muted);border-top:1px solid var(--border);padding-top:12px">ANÁLISE ITEM A ITEM — ${esc(titulo)} (${rows.length} itens · ${comF} com fornecedor cadastrado)</div>
+  <div style="overflow-x:auto"><table style="width:100%;font-size:11px;margin-top:8px">
+    <thead><tr><th>Item</th><th>Descrição</th><th>Unidade</th><th>Qtd</th><th>Valor unitário</th><th>R$ Total</th><th>Valor fornecedores</th><th>% Lucro</th></tr></thead>
+    <tbody>${rows.map(r=>`<tr>
+      <td style="color:var(--muted)">${esc(r.num)}</td>
+      <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.nome+(r.det?' — '+r.det:''))}">${esc(r.nome)}</td>
+      <td>${esc(r.un)}</td><td>${r.qtd}</td><td>${brMoney(r.vUnit)}</td><td>${brMoney(r.vTotal)}</td>
+      <td title="${esc(r.forn.map(f=>f.forn+' ('+f.item+'): '+brMoney(f.custo)).join('\n'))}">${r.forn.length?`<b>${brMoney(r.custo)}</b> <span style="color:var(--muted)">${esc(r.forn[0].forn)} · ${esc(r.forn[0].item)}${r.forn.length>1?' +'+(r.forn.length-1):''}</span>`:'<span style="color:var(--muted)">Sem fornecedor</span>'}</td>
+      <td>${pct(r)}</td></tr>`).join('')}</tbody></table></div>
+  <div style="font-size:11px;color:var(--muted);margin-top:6px">O valor do fornecedor é o menor custo cadastrado em Fornecedores para um item com o mesmo nome. Sem fornecedor, o % de lucro usa a média histórica de compras da categoria, quando houver.</div>`;
+}
 function novaAnaliseSimulador(){
   document.getElementById('sim-categoria').value='';
   document.getElementById('sim-valor').value='';
   document.getElementById('sim-result').style.display='none';
-  // Se houver tabela de itens da planilha, limpar
-  const tbl=document.getElementById('sim-planilha-result');
-  if(tbl)tbl.style.display='none';
-  showToast('Simulador limpo para nova análise','var(--muted)');
+  const tbl=document.getElementById('sim-planilha-result');if(tbl)tbl.style.display='none';
+  _simItemCount=0;document.getElementById('sm-itens-body').innerHTML='';
+  ['sm-ata','sm-orgao','sm-objeto'].forEach(x=>document.getElementById(x).value='');
+  addSimItem();openModal('modal-sim');
+}
+let _simItemCount=0;
+function addSimItem(){
+  _simItemCount++;const idx=_simItemCount;
+  const tr=document.createElement('tr');tr.id=`sm-item-${idx}`;
+  const st='font-size:11px;padding:4px;width:100%;box-sizing:border-box';
+  tr.innerHTML=`
+    <td><input type="text" id="sm-nome-${idx}" placeholder="Nome do item" style="${st}"></td>
+    <td><textarea id="sm-det-${idx}" rows="2" placeholder="Detalhamento" style="${st};resize:vertical"></textarea></td>
+    <td><input type="text" id="sm-un-${idx}" placeholder="Diária" style="${st}"></td>
+    <td><input type="number" id="sm-qtd-${idx}" placeholder="1" min="0" step="1" style="${st}"></td>
+    <td><input type="number" id="sm-vu-${idx}" placeholder="0,00" min="0" step="0.01" style="${st}"></td>
+    <td><button class="btn btn-ghost btn-sm" onclick="document.getElementById('sm-item-${idx}').remove()" style="color:var(--danger);padding:2px 6px">✕</button></td>`;
+  document.getElementById('sm-itens-body').appendChild(tr);
+}
+function analisarManual(){
+  const rows=[];let semNome=false;
+  document.querySelectorAll('[id^="sm-item-"]').forEach(tr=>{
+    const idx=tr.id.split('-')[2];
+    const g=k=>(document.getElementById(`sm-${k}-${idx}`)?.value||'').trim();
+    const nome=g('nome'),det=g('det'),un=g('un'),qr=g('qtd'),vr=g('vu');
+    if(!nome&&!det&&!un&&!qr&&!vr)return;
+    if(!nome){semNome=true;return;}
+    const q=parseFloat(qr)||1,vu=parseFloat(vr)||0;
+    rows.push(simLinha(rows.length+1,nome,det,un,q,vu,r2(q*vu)));
+  });
+  if(semNome){showToast('⚠️ Informe o nome de todos os itens preenchidos.','var(--warning)');return;}
+  if(!rows.length){showToast('⚠️ Adicione ao menos um item.','var(--warning)');return;}
+  const ata=document.getElementById('sm-ata').value.trim(),org=document.getElementById('sm-orgao').value.trim();
+  closeModal('modal-sim');
+  simRender(rows,[ata,org].filter(Boolean).join(' · ')||'análise manual');
+  document.getElementById('sim-planilha-result').scrollIntoView({behavior:'smooth',block:'start'});
 }
 
 function importarSimulador(input){
@@ -2635,50 +2732,47 @@ function importarSimulador(input){
       const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
       const ws=wb.Sheets[wb.SheetNames[0]];
       const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
-      // Montar tabela de análise
-      let simRows=[];
-      rows.forEach(row=>{
-        const numItem=row[1];
-        const nome=String(row[2]||'').trim();
-        if(!Number.isFinite(parseFloat(numItem))||!nome||nome.length<3)return;
-        const cat=inferirCategoria(nome)||'GASTOS_ADM';
-        const p6=parseFloat(String(row[6]||'').replace(',','.'));
-        const p7=parseFloat(String(row[7]||'').replace(',','.'));
-        const p8=parseFloat(String(row[8]||'').replace(',','.'));
-        let vUnit=0,vTotal=0,qtd=1;
-        if(!isNaN(p7)&&p7>0&&!isNaN(p8)&&p8>0){qtd=(!isNaN(p6)&&p6>0)?p6:1;vUnit=p7;vTotal=p8;}
-        else if(!isNaN(p6)&&p6>0){vUnit=p6;vTotal=vUnit;}
-        // Comparar com histórico
-        const hist=state.ordens_compra.filter(oc=>oc.categoria===cat);
-        const avg=hist.length>0?hist.map(h=>h.valor).reduce((a,b)=>a+b,0)/hist.length:null;
-        const propIdeal=avg?avg/0.6:null;
-        const lucro=vUnit>0&&avg?(( vUnit-avg)/vUnit*100):null;
-        const viavel=lucro!==null&&lucro>=40;
-        const quase=lucro!==null&&lucro>=20;
-        simRows.push({num:parseInt(numItem),nome,cat,qtd,vUnit,vTotal,avg,propIdeal,lucro,viavel,quase});
-      });
-      // Renderizar resultado
-      let simHtml=document.getElementById('sim-planilha-result');
-      if(!simHtml){
-        simHtml=document.createElement('div');
-        simHtml.id='sim-planilha-result';
-        document.querySelector('.sim-card').appendChild(simHtml);
+      // cabeçalho: Item | Descrição | Unidade | Qtd | Valor unitário | R$ Total (pelo nome das colunas)
+      let hi=-1,col={};
+      for(let i=0;i<Math.min(rows.length,40)&&hi<0;i++){
+        const n=rows[i].map(_simNorm),c={};
+        n.forEach((t,j)=>{
+          if(c.nome==null&&(t.includes('descricao')||t.includes('detalhamento')||t.includes('tipo de servico')))c.nome=j;
+          else if(c.un==null&&t.includes('unidade'))c.un=j;
+          else if(c.qtd==null&&(t==='qtd'||t==='qtd.'||t.startsWith('qtd')||t.includes('quantidade')))c.qtd=j;
+          else if(c.vu==null&&t.includes('unitario'))c.vu=j;
+          else if(c.tot==null&&t.includes('total'))c.tot=j;
+          else if(c.num==null&&t==='item')c.num=j;
+        });
+        if(c.nome!=null&&(c.vu!=null||c.tot!=null)){hi=i;col=c;}
       }
-      simHtml.style.display='block';
-      simHtml.innerHTML=`<div style="margin-top:16px;font-size:12px;font-weight:600;color:var(--muted);border-top:1px solid var(--border);padding-top:12px">ANÁLISE ITEM A ITEM — ${file.name} (${simRows.length} itens)</div>
-      <table style="width:100%;font-size:11px;margin-top:8px">
-        <thead><tr><th>#</th><th>Descrição</th><th>Categoria</th><th>Qtd</th><th>Vl. Unit.</th><th>Média Hist.</th><th>Viabilidade</th></tr></thead>
-        <tbody>${simRows.map(r=>`<tr>
-          <td style="color:var(--muted)">${r.num}</td>
-          <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.nome}">${r.nome}</td>
-          <td><span class="cat-pill cat-${r.cat}" style="margin-bottom:0;font-size:9px">${r.cat}</span></td>
-          <td>${r.qtd}</td>
-          <td>${brMoney(r.vUnit)}</td>
-          <td>${r.avg?brMoney(r.avg):'<span style="color:var(--muted)">Sem hist.</span>'}</td>
-          <td>${r.lucro!==null?(r.viavel?'<span style="color:var(--success);font-weight:600">✅ '+r.lucro.toFixed(1)+'%</span>':r.quase?'<span style="color:var(--warning)">⚠️ '+r.lucro.toFixed(1)+'%</span>':'<span style="color:var(--danger)">🔴 '+r.lucro.toFixed(1)+'%</span>'):'<span style="color:var(--muted)">—</span>'}</td>
-        </tr>`).join('')}</tbody>
-      </table>`;
-      showToast(`Análise de ${simRows.length} itens concluída`,'var(--success)');
+      const out=[];
+      if(hi>=0){
+        for(let i=hi+1;i<rows.length;i++){
+          const r=rows[i];const desc=String(r[col.nome]||'').trim();
+          if(!desc||desc.length<3)continue;
+          const vu=col.vu!=null?_simNum(r[col.vu]):NaN,tot=col.tot!=null?_simNum(r[col.tot]):NaN;
+          const q=col.qtd!=null?_simNum(r[col.qtd]):NaN;
+          if(isNaN(vu)&&isNaN(tot))continue;
+          const qtd=(!isNaN(q)&&q>0)?q:1,vUnit=!isNaN(vu)?vu:(tot/qtd);
+          const partes=desc.split(/\s[-–—]\s/);const nome=partes[0].trim(),det=partes.length>1?partes.slice(1).join(' - ').trim():'';
+          out.push(simLinha(col.num!=null&&String(r[col.num]).trim()!==''?r[col.num]:out.length+1,nome,det,col.un!=null?String(r[col.un]||'').trim():'',qtd,vUnit,!isNaN(tot)?tot:qtd*vUnit));
+        }
+      }else{
+        // layout antigo da planilha do MEC (colunas fixas)
+        rows.forEach(row=>{
+          const numItem=row[1],nome=String(row[2]||'').trim();
+          if(!Number.isFinite(parseFloat(numItem))||!nome||nome.length<3)return;
+          const p6=_simNum(row[6]),p7=_simNum(row[7]),p8=_simNum(row[8]);
+          let vUnit=0,vTotal=0,qtd=1;
+          if(!isNaN(p7)&&p7>0&&!isNaN(p8)&&p8>0){qtd=(!isNaN(p6)&&p6>0)?p6:1;vUnit=p7;vTotal=p8;}
+          else if(!isNaN(p6)&&p6>0){vUnit=p6;vTotal=vUnit;}
+          out.push(simLinha(parseInt(numItem),nome,'',String(row[5]||'').trim(),qtd,vUnit,vTotal));
+        });
+      }
+      if(!out.length){showToast('⚠️ Não encontrei itens. Use o cabeçalho: Item, Descrição, Unidade, Qtd, Valor Unitário, R$ Total.','var(--warning)');return;}
+      simRender(out,file.name);
+      showToast(`Análise de ${out.length} itens concluída`,'var(--success)');
     }catch(err){showToast('Erro ao ler planilha: '+err.message,'var(--danger)');}
   };
   reader.readAsArrayBuffer(file);
