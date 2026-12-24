@@ -519,6 +519,7 @@ select option{background:var(--surface2)}
           <h2>🏢 Fornecedores Homologados</h2>
           <div style="display:flex;gap:8px;align-items:center">
             <input type="text" id="forn-search" placeholder="🔍 Nome, CNPJ ou item..." style="font-size:12px;padding:6px 12px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);width:240px" oninput="renderFornecedores()">
+            <button class="btn btn-ghost btn-sm" onclick="openCatForn()">🏷️ Criar Categoria</button>
             <button class="btn btn-primary btn-sm" onclick="openNovoForn()">＋ Novo Fornecedor</button>
           </div>
         </div>
@@ -844,18 +845,30 @@ select option{background:var(--surface2)}
 </div>
 
 <!-- Novo Fornecedor / Edição -->
+<div class="modal-bg" id="modal-cat">
+  <div class="modal" style="max-width:460px">
+    <div class="modal-header"><span class="modal-title">🏷️ Criar Categoria de Fornecedor</span><button class="modal-close" onclick="closeModal('modal-cat')">✕</button></div>
+    <div class="modal-body">
+      <div class="form-group"><label>Nome da categoria *</label><input id="cat-nome" type="text" maxlength="40" placeholder="Ex.: Cenografia" onkeydown="if(event.key==='Enter')salvarCatForn()"></div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:6px">Categorias criadas por você</div>
+      <div id="cat-lista" style="display:flex;flex-direction:column;gap:6px"></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-cat')">Fechar</button><button class="btn btn-primary" onclick="salvarCatForn()">Criar categoria</button></div>
+  </div>
+</div>
 <div class="modal-bg" id="modal-forn">
   <div class="modal">
     <div class="modal-header"><span class="modal-title" id="forn-modal-title">🏢 Novo Fornecedor</span><button class="modal-close" onclick="closeModal('modal-forn')">✕</button></div>
     <div class="modal-body">
       <div class="form-group"><label>Razão Social *</label><input id="fn-razao" type="text" placeholder="Nome da empresa"></div>
+      <div class="form-group"><label>Nome Fantasia</label><input id="fn-fantasia" type="text" placeholder="Nome comercial (opcional)"></div>
       <div class="form-row">
-        <div class="form-group"><label>CNPJ *</label><input id="fn-cnpj" type="text" placeholder="00.000.000/0001-00"></div>
+        <div class="form-group"><label>CNPJ/CPF *</label><input id="fn-cnpj" type="text" inputmode="numeric" maxlength="18" placeholder="CNPJ 00.000.000/0001-00 ou CPF 000.000.000-00" oninput="maskCnpjCpf(this)"></div>
         <div class="form-group"><label>Categoria *</label><select id="fn-cat"><option value="ALIMENTACAO">🍽️ Alimentação</option><option value="AUDIOVISUAL">🎙️ Audiovisual</option><option value="MOBILIARIO">🪑 Mobiliário</option><option value="RH">👥 RH</option><option value="TRANSPORTE">🚛 Transporte</option></select></div>
       </div>
       <div class="form-row">
-        <div class="form-group"><label>Contato</label><input id="fn-contato" type="text" placeholder="Nome do responsável"></div>
-        <div class="form-group"><label>Telefone</label><input id="fn-telefone" type="text" placeholder="(61) 99999-0000"></div>
+        <div class="form-group"><label>Contato *</label><input id="fn-contato" type="text" placeholder="Nome do responsável"></div>
+        <div class="form-group"><label>Telefone *</label><input id="fn-telefone" type="text" placeholder="(61) 99999-0000"></div>
       </div>
       <div class="form-group"><label>E-mail</label><input id="fn-email" type="email" placeholder="contato@empresa.com"></div>
       <div style="border-top:1px solid var(--border);padding-top:14px;margin-top:4px">
@@ -1150,7 +1163,7 @@ const toOC=r=>({id:r.id,os_id:r.os_id,fornecedor:r.fornecedor||'—',categoria:r
   valor_unit:num(r.valor_unit),valor:num(r.valor),valor_ata:num(r.valor_ata),status:r.status,
   forma_pagamento:r.forma_pagamento||'',data_pagamento:r.data_pagamento||'',nf_arquivo:r.nf_arquivo||'',nf_url:r.nf_url||'',enviada_fin_em:r.enviada_fin_em||'',
   parcelas:num(r.parcelas)||1,pag_status:r.pag_status||'A_PAGAR',pago_em:r.pago_em||''});
-const toForn=r=>({id:r.id,razao:r.razao,cnpj:r.cnpj||'',categoria:r.categoria||'',contato:r.contato||'',telefone:r.telefone||'',
+const toForn=r=>({id:r.id,razao:r.razao,nome_fantasia:r.nome_fantasia||'',cnpj:r.cnpj||'',categoria:r.categoria||'',contato:r.contato||'',telefone:r.telefone||'',
   email:r.email||'',forma_pagamento:r.forma_pagamento||'',banco:r.banco||'',agencia:r.agencia||'',conta:r.conta||'',pix:r.pix||'',itens:Array.isArray(r.itens)?r.itens:[]});
 // Licitação agrupa por SEÇÃO da planilha. Remove linhas vazias antigas e completa a seção dos itens salvos antes desta versão.
 function migrarGastosAdm(l){
@@ -1763,6 +1776,7 @@ async function loadAll(){
   state.fornecedores=fo.data.map(toForn);
   state.licitacoes=li.data.map(toLic);
   state.licitacoes.filter(l=>l._migrou&&l.id>0).forEach(l=>{delete l._migrou;dbUpdate('licitacoes',l.id,{itens:l.itens,catalogo:l.catalogo||[]},'remover Gastos Adm. da licitação');});
+  await loadCatsForn();
   await loadUsuarios();
   // catálogo = itens importados da planilha (última licitação com catálogo)
   recalcCatalogo();
@@ -2205,7 +2219,7 @@ function renderFornecedores(){
     cats.map(c=>{const n=todos.filter(f=>f.categoria===c).length;
       return `<button class="fchip ${_fornCat===c?'on':''}" onclick="setFornCat('${attrEsc(c)}')"><i style="background:${fornCor(c)}"></i>${catEsc(FORN_NOME_CAT[c]||c)} ${n}</button>`;}).join('');
   const lista=todos.filter(f=>(_fornCat==='TODOS'||f.categoria===_fornCat)&&(!q||
-    [f.razao,f.cnpj,f.contato,f.categoria,...(f.itens||[]).map(i=>i.nome)].join(' ').toLowerCase().includes(q)));
+    [f.razao,f.nome_fantasia,f.cnpj,f.contato,f.categoria,...(f.itens||[]).map(i=>i.nome)].join(' ').toLowerCase().includes(q)));
   document.getElementById('forn-vazio').style.display=lista.length?'none':'block';
   document.getElementById('forn-grid').innerHTML=lista.map(f=>{
     const cor=fornCor(f.categoria);
@@ -2221,7 +2235,7 @@ function renderFornecedores(){
     return`<div class="fcard">
       <div class="fcard-top">
         <div class="fav" style="background:${cor}2e">${catEsc(fornIniciais(f.razao))}</div>
-        <div style="min-width:0"><div class="fcard-name">${catEsc(f.razao)}</div><div class="fcard-cnpj">${catEsc(f.cnpj||'')}</div></div>
+        <div style="min-width:0"><div class="fcard-name">${catEsc(f.razao)}</div><div class="fcard-cnpj">${f.nome_fantasia?catEsc(f.nome_fantasia)+' · ':''}${catEsc(f.cnpj||'')}</div></div>
         <button class="fedit" title="Editar fornecedor" onclick="editarForn(${f.id})">✏️</button>
       </div>
       <div class="ftags"><span class="ftag" style="background:${cor}24"><i style="width:7px;height:7px;border-radius:50%;background:${cor};display:inline-block"></i>${catEsc(FORN_NOME_CAT[f.categoria]||f.categoria||'—')}</span>${tagPag}</div>
@@ -3974,11 +3988,68 @@ function confirmarOC(id){
   if(oc){oc.status='CONFIRMADA';dbUpdate('ordens_compra',oc.id,{status:'CONFIRMADA'},'confirmar OC');showToast('✅ OC confirmada!');renderCompras();}
 }
 
+// ── Categorias de fornecedor (criadas pelo usuário) ──
+const FORN_PALETA=['#ec4899','#14b8a6','#f43f5e','#84cc16','#06b6d4','#a855f7','#f59e0b','#64748b'];
+let FORN_EXTRA=[];
+function catCod(n){return n.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^_|_$/g,'');}
+function aplicarCatsExtra(){
+  FORN_EXTRA.forEach((c,i)=>{FORN_NOME_CAT[c.cod]=c.nome;if(!FORN_COR[c.cod])FORN_COR[c.cod]=FORN_PALETA[i%FORN_PALETA.length];});
+  const sel=document.getElementById('fn-cat');if(!sel)return;
+  const cur=sel.value;
+  [...sel.querySelectorAll('option[data-extra]')].forEach(o=>o.remove());
+  FORN_EXTRA.forEach(c=>{if(![...sel.options].some(o=>o.value===c.cod)){const o=document.createElement('option');o.value=c.cod;o.dataset.extra='1';o.textContent='🏷️ '+c.nome;sel.appendChild(o);}});
+  if(cur)sel.value=cur;
+}
+async function loadCatsForn(){
+  let lista=[];
+  try{const r=await sb.from('categorias_forn').select('*').order('id',{ascending:true});if(!r.error&&r.data)lista=r.data.map(x=>({id:x.id,nome:x.nome,cod:catCod(x.nome)}));else throw 0;}
+  catch(e){try{lista=JSON.parse(localStorage.getItem('maestro_cats_forn')||'[]');}catch(_){lista=[];}}
+  FORN_EXTRA=lista;aplicarCatsExtra();
+}
+function openCatForn(){
+  if(!(can('editarForn')))return deny();
+  document.getElementById('cat-nome').value='';renderCatLista();openModal('modal-cat');
+  setTimeout(()=>document.getElementById('cat-nome').focus(),50);
+}
+function renderCatLista(){
+  document.getElementById('cat-lista').innerHTML=FORN_EXTRA.length?FORN_EXTRA.map((c,i)=>`<div style="display:flex;align-items:center;gap:8px;font-size:13px"><i style="width:9px;height:9px;border-radius:50%;background:${fornCor(c.cod)}"></i><span style="flex:1">${catEsc(c.nome)}</span><button class="btn btn-ghost btn-sm" onclick="excluirCatForn(${i})" title="Excluir" style="color:var(--danger)">✕</button></div>`).join(''):'<div style="font-size:12px;color:var(--muted)">Nenhuma ainda.</div>';
+}
+async function salvarCatForn(){
+  const nome=document.getElementById('cat-nome').value.trim().replace(/\s+/g,' ');
+  if(!nome){showToast('⚠️ Informe o nome da categoria.','var(--warning)');return;}
+  const cod=catCod(nome);
+  if(!cod||FORN_NOME_CAT[cod]||Object.values(FORN_NOME_CAT).some(v=>v.toLowerCase()===nome.toLowerCase())){showToast('⚠️ Essa categoria já existe.','var(--warning)');return;}
+  const row=await dbInsert('categorias_forn',{nome},'criar categoria',true);
+  let id=null,local=false;
+  if(row)id=row.id;else{local=true;}
+  FORN_EXTRA.push({id,nome,cod});
+  if(local)try{localStorage.setItem('maestro_cats_forn',JSON.stringify(FORN_EXTRA));}catch(e){}
+  aplicarCatsExtra();renderCatLista();renderFornecedores();
+  document.getElementById('cat-nome').value='';
+  showToast(local?'✅ Categoria criada neste navegador. Para salvar no banco, rode o maestro_schema_v11.sql no Supabase.':'✅ Categoria criada!',local?'var(--warning)':'var(--success)');
+}
+async function excluirCatForn(i){
+  const c=FORN_EXTRA[i];if(!c)return;
+  if(state.fornecedores.some(f=>f.categoria===c.cod)){showToast('⚠️ Há fornecedores nesta categoria. Mude a categoria deles antes de excluir.','var(--warning)');return;}
+  if(!confirm(`Excluir a categoria "${c.nome}"?`))return;
+  if(c.id)await dbDelete('categorias_forn',c.id,'excluir categoria');
+  FORN_EXTRA.splice(i,1);delete FORN_NOME_CAT[c.cod];
+  try{localStorage.setItem('maestro_cats_forn',JSON.stringify(c.id?[]:FORN_EXTRA));}catch(e){}
+  const sel=document.getElementById('fn-cat');[...sel.querySelectorAll('option')].forEach(o=>{if(o.value===c.cod)o.remove();});
+  renderCatLista();renderFornecedores();
+}
+function maskCnpjCpf(el){
+  let d=el.value.replace(/\D/g,'').slice(0,14);
+  if(d.length<=11)d=d.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2');
+  else d=d.replace(/^(\d{2})(\d)/,'$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/,'$1.$2.$3').replace(/\.(\d{3})(\d)/,'.$1/$2').replace(/(\d{4})(\d)/,'$1-$2');
+  el.value=d;
+}
+
 // ── Fornecedor ──
 function openNovoForn(){
   _editFornId=null;_fornItemCount=0;
   document.getElementById('forn-modal-title').textContent='🏢 Novo Fornecedor';
-  ['fn-razao','fn-cnpj','fn-contato','fn-telefone','fn-email','fn-banco','fn-agencia','fn-conta','fn-pix'].forEach(x=>document.getElementById(x).value='');
+  ['fn-razao','fn-fantasia','fn-cnpj','fn-contato','fn-telefone','fn-email','fn-banco','fn-agencia','fn-conta','fn-pix'].forEach(x=>document.getElementById(x).value='');
   document.getElementById('fn-formapag').value='';
   document.getElementById('fn-itens-list').innerHTML='';
   openModal('modal-forn');
@@ -3989,7 +4060,8 @@ function editarForn(id){
   _editFornId=id;_fornItemCount=0;
   document.getElementById('forn-modal-title').textContent='✏️ Editar Fornecedor';
   document.getElementById('fn-razao').value=f.razao;
-  document.getElementById('fn-cnpj').value=f.cnpj;
+  document.getElementById('fn-fantasia').value=f.nome_fantasia||'';
+  document.getElementById('fn-cnpj').value=f.cnpj;maskCnpjCpf(document.getElementById('fn-cnpj'));
   document.getElementById('fn-cat').value=f.categoria;
   document.getElementById('fn-contato').value=f.contato||'';
   document.getElementById('fn-telefone').value=f.telefone||'';
@@ -4022,7 +4094,10 @@ async function salvarForn(){
   if(!(can('editarForn')))return deny();
   const razao=document.getElementById('fn-razao').value.trim();
   const cnpj=document.getElementById('fn-cnpj').value.trim();
-  if(!razao||!cnpj){showToast('⚠️ Preencha razão social e CNPJ!','var(--warning)');return;}
+  const dg=cnpj.replace(/\D/g,'');
+  if(!razao||!cnpj){showToast('⚠️ Preencha razão social e CNPJ/CPF!','var(--warning)');return;}
+  if(dg.length!==11&&dg.length!==14){showToast('⚠️ CNPJ deve ter 14 dígitos ou CPF 11 dígitos (informado: '+dg.length+').','var(--warning)');return;}
+  if(!document.getElementById('fn-contato').value.trim()||!document.getElementById('fn-telefone').value.trim()){showToast('⚠️ Nome e telefone do contato são obrigatórios!','var(--warning)');return;}
   const itens=[];
   document.querySelectorAll('[id^="forn-item-"]').forEach(row=>{
     const idx=row.id.split('-')[2];
@@ -4031,8 +4106,8 @@ async function salvarForn(){
     if(nome)itens.push({nome,custo:isNaN(custo)?0:custo});
   });
   const base={razao,cnpj,categoria:document.getElementById('fn-cat').value,contato:document.getElementById('fn-contato').value.trim(),telefone:document.getElementById('fn-telefone').value.trim(),email:document.getElementById('fn-email').value.trim(),itens};
-  const pag={forma_pagamento:document.getElementById('fn-formapag').value,banco:document.getElementById('fn-banco').value.trim(),agencia:document.getElementById('fn-agencia').value.trim(),conta:document.getElementById('fn-conta').value.trim(),pix:document.getElementById('fn-pix').value.trim()};
-  const COL_PAG=/forma_pagamento|banco|agencia|conta|pix/;
+  const pag={nome_fantasia:document.getElementById('fn-fantasia').value.trim(),forma_pagamento:document.getElementById('fn-formapag').value,banco:document.getElementById('fn-banco').value.trim(),agencia:document.getElementById('fn-agencia').value.trim(),conta:document.getElementById('fn-conta').value.trim(),pix:document.getElementById('fn-pix').value.trim()};
+  const COL_PAG=/nome_fantasia|forma_pagamento|banco|agencia|conta|pix/;
   let semColPag=false;
   if(_editFornId){
     const f=state.fornecedores.find(x=>x.id===_editFornId);
@@ -4051,7 +4126,7 @@ async function salvarForn(){
     state.fornecedores.push({...toForn(savedF),...pag});
     showToast('✅ Fornecedor cadastrado!');
   }
-  if(semColPag)setTimeout(()=>showToast('⚠️ Fornecedor salvo, mas os dados de pagamento NÃO foram gravados no banco. Rode o maestro_schema_v4.sql no Supabase.','var(--warning)'),400);
+  if(semColPag)setTimeout(()=>showToast('⚠️ Fornecedor salvo, mas os dados de pagamento NÃO foram gravados no banco. Rode o maestro_schema_v4.sql e o maestro_schema_v11.sql no Supabase.','var(--warning)'),400);
   closeModal('modal-forn');renderFornecedores();
 }
 
