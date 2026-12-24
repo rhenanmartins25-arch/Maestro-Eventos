@@ -2283,7 +2283,7 @@ function renderLicitacoes(){
       <div class="table-wrap" style="margin-bottom:20px">
         <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
           <div>
-            <span style="font-weight:700;color:var(--accent)">${l.ata}</span>
+            <span class="link" style="font-weight:700;color:var(--accent);cursor:pointer" title="Clique para ver os itens desta licitação" onclick="verCatalogoLic(${l.id})">${l.ata} 🔎</span>
             ${l.contrato?`<span style="font-size:11px;color:var(--muted);margin-left:8px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px">Contrato: ${l.contrato}</span>`:''}
             <span style="font-size:12px;color:var(--muted);margin-left:8px">${l.orgao}</span>
             ${l._catalogo?'<span style="font-size:10px;background:var(--accent);color:#fff;border-radius:4px;padding:1px 6px;margin-left:8px">📂 importado</span>':''}
@@ -2331,6 +2331,8 @@ function recalcCatalogo(){
   const com=state.licitacoes.filter(l=>l.catalogo&&l.catalogo.length);
   state.catalogo_itens=com.length?com[com.length-1].catalogo:[];
   const panel=document.getElementById('import-panel');
+  const sel=state.licitacoes.find(x=>x.id===_catLicId);
+  if(sel){renderCatalogo(sel._fonte||sel.ata,{});return;}
   if(state.catalogo_itens.length){
     const f=[...state.licitacoes].reverse().find(l=>l._fonte);
     renderCatalogo(f?f._fonte:'Catálogo importado',{});
@@ -4483,6 +4485,20 @@ let _catLote=null;
 const catEsc=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const catMoney=v=>`<div><span>R$</span><span>${Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}</span></div>`;
 
+let _catLicId=null;
+function catItensDe(l){
+  if(l.catalogo&&l.catalogo.length)return l.catalogo;
+  return (l.itens||[]).filter(i=>i.nome).map(i=>({num:i.num==null?null:i.num,nome:i.nome,detalhamento:i.detalhamento||'',unidade:i.unidade||'',qtd:i.qtd||1,valor_unit:i.valor_unit||0,valor_total:i.valor_ata||0,categoria:i.categoria||'',lote:i.lote||'',secao:i.secao||'',grupo:i.grupo||''}));
+}
+function catView(){const l=state.licitacoes.find(x=>x.id===_catLicId);return l?catItensDe(l):state.catalogo_itens;}
+function verCatalogoLic(id){
+  const l=state.licitacoes.find(x=>x.id===id);if(!l)return;
+  _catLicId=id;_catLote=null;
+  const q=document.getElementById('catalogo-search-input');if(q)q.value='';
+  renderCatalogo(l._fonte||l.ata,{});
+  if(!catItensDe(l).length)showToast('ℹ️ Esta licitação ainda não tem itens cadastrados.','var(--warning)');
+  const pn=document.getElementById('import-panel');if(pn)pn.scrollIntoView({behavior:'smooth',block:'start'});
+}
 function renderCatalogo(nomeArquivo,secoes){
   const panel=document.getElementById('import-panel');
   panel.style.display='block';
@@ -4490,7 +4506,7 @@ function renderCatalogo(nomeArquivo,secoes){
   if(titulo)titulo.textContent='📋 Catálogo: '+nomeArquivo;
 
   const lotes=[];const porLote={};const sg=new Set();
-  state.catalogo_itens.forEach(it=>{
+  catView().forEach(it=>{
     const l=it.lote||'Itens';
     if(!porLote[l]){porLote[l]=0;lotes.push(l);}
     porLote[l]++;sg.add(l+'|'+(it.grupo||it.secao||''));
@@ -4500,7 +4516,7 @@ function renderCatalogo(nomeArquivo,secoes){
   const statsEl=document.getElementById('import-stats');
   if(statsEl){
     statsEl.innerHTML=`
-      <div class="import-stat"><div class="num">${state.catalogo_itens.length}</div><div class="lbl">Total de itens</div></div>
+      <div class="import-stat"><div class="num">${catView().length}</div><div class="lbl">Total de itens</div></div>
       ${lotes.map(l=>`<div class="import-stat"><div class="num">${porLote[l]}</div><div class="lbl">${catEsc(l.substring(0,26))}</div></div>`).join('')}
       <div class="import-stat"><div class="num">${sg.size}</div><div class="lbl">Seções / Grupos</div></div>`;
   }
@@ -4509,7 +4525,7 @@ function renderCatalogo(nomeArquivo,secoes){
   filtrarCatalogo('');
 }
 function selecionarLoteCatalogo(i){
-  const lotes=[];state.catalogo_itens.forEach(it=>{const l=it.lote||'Itens';if(!lotes.includes(l))lotes.push(l);});
+  const lotes=[];catView().forEach(it=>{const l=it.lote||'Itens';if(!lotes.includes(l))lotes.push(l);});
   _catLote=lotes[i]||_catLote;
   document.querySelectorAll('#cat-tabs .cat-tab').forEach((b,k)=>b.classList.toggle('active',k===i));
   filtrarCatalogo();
@@ -4520,7 +4536,7 @@ function filtrarCatalogo(q){
   const el=document.getElementById('catalogo-list-preview');
   if(!el)return;
   const showTotal=document.getElementById('cat-show-total')?.checked!==false;
-  const doLote=state.catalogo_itens.filter(it=>(it.lote||'Itens')===_catLote);
+  const doLote=catView().filter(it=>(it.lote||'Itens')===_catLote);
   const cab=(doLote.find(it=>it.cab)||{}).cab||{item:'ITEM',tipo:'TIPO DE SERVIÇO OU PRODUTO',det:'DETALHAMENTO',unid:'UNIDADE',qtd:'QTD.',unit:'Valor Unitário',total:'Valor Total'};
   const itens=query?doLote.filter(it=>
       String(it.num).includes(query)||(it.nome||'').toLowerCase().includes(query)||(it.detalhamento||'').toLowerCase().includes(query)||
