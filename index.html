@@ -1084,7 +1084,7 @@ select option{background:var(--surface2)}
           <label style="margin:0;font-size:13px;color:var(--text)">Itens da Licitação</label>
           <button class="btn btn-ghost btn-sm" onclick="addLicItem()">＋ Adicionar Item</button>
         </div>
-        <table style="width:100%;font-size:12px;margin-bottom:8px"><thead><tr><th>Categoria</th><th>Valor de Ata</th><th>Valor do Item</th><th>% Lucro</th><th></th></tr></thead><tbody id="lic-itens-body"></tbody></table>
+        <table style="width:100%;font-size:12px;margin-bottom:8px;table-layout:fixed"><colgroup><col style="width:22%"><col style="width:27%"><col style="width:14%"><col style="width:12%"><col style="width:17%"><col style="width:8%"></colgroup><thead><tr><th style="text-align:left">Nome do item</th><th style="text-align:left">Detalhamento</th><th style="text-align:left">Unidade</th><th style="text-align:left">Qtd</th><th style="text-align:left">Valor unitário</th><th></th></tr></thead><tbody id="lic-itens-body"></tbody></table>
         <div style="color:var(--muted);font-size:11px;font-style:italic">* FRETE e GASTOS ADMINISTRATIVOS são adicionados automaticamente.</div>
       </div>
     </div>
@@ -4143,20 +4143,15 @@ function openNovaLic(){
 function addLicItem(){
   _licItemCount++;const idx=_licItemCount;
   const tr=document.createElement('tr');tr.id=`lic-item-${idx}`;
+  const st='font-size:11px;padding:4px;width:100%;box-sizing:border-box';
   tr.innerHTML=`
-    <td><select id="li-cat-${idx}" style="font-size:11px;padding:4px"><option value="ALIMENTACAO">Alimentação</option><option value="AUDIOVISUAL">Audiovisual</option><option value="MOBILIARIO">Mobiliário</option><option value="RH">RH</option><option value="TRANSPORTE">Transporte</option><option value="FRETE">Frete</option></select></td>
-    <td><input type="number" id="li-vata-${idx}" placeholder="0.00" step="0.01" style="font-size:11px;padding:4px" oninput="calcLicPct(${idx})"></td>
-    <td><input type="number" id="li-vitem-${idx}" placeholder="0.00" step="0.01" style="font-size:11px;padding:4px" oninput="calcLicPct(${idx})"></td>
-    <td id="li-pct-${idx}" style="font-size:11px;color:var(--muted)">—</td>
+    <td><input type="text" id="li-nome-${idx}" placeholder="Nome do item" style="${st}"></td>
+    <td><textarea id="li-det-${idx}" rows="2" placeholder="Detalhamento" style="${st};resize:vertical"></textarea></td>
+    <td><input type="text" id="li-un-${idx}" placeholder="Diária" style="${st}"></td>
+    <td><input type="number" id="li-qtd-${idx}" placeholder="1" min="0" step="1" style="${st}"></td>
+    <td><input type="number" id="li-vu-${idx}" placeholder="0,00" min="0" step="0.01" style="${st}"></td>
     <td><button class="btn btn-ghost btn-sm" onclick="document.getElementById('lic-item-${idx}').remove()" style="color:var(--danger);padding:2px 6px">✕</button></td>`;
   document.getElementById('lic-itens-body').appendChild(tr);
-}
-
-function calcLicPct(idx){
-  const vata=parseFloat(document.getElementById(`li-vata-${idx}`)?.value)||0;
-  const vitem=parseFloat(document.getElementById(`li-vitem-${idx}`)?.value)||0;
-  const el=document.getElementById(`li-pct-${idx}`);
-  if(el&&vata>0){const pct=((vata-vitem)/vata*100).toFixed(1);el.innerHTML=pctPill(pct);}
 }
 
 async function insLic(row){
@@ -4190,15 +4185,24 @@ async function salvarLic(){
     closeModal('modal-lic');showToast('✅ Licitação criada com '+m.itens.length+' itens!');renderLicitacoes();
     return;
   }
-  const itens=[];
+  const itens=[],catalogo=[];
+  let semNome=false;
   document.querySelectorAll('[id^="lic-item-"]').forEach(row=>{
     const idx=row.id.split('-')[2];
-    itens.push({categoria:document.getElementById(`li-cat-${idx}`)?.value,fornecedor:'—',valor_ata:parseFloat(document.getElementById(`li-vata-${idx}`)?.value)||0,valor_item:parseFloat(document.getElementById(`li-vitem-${idx}`)?.value)||0});
+    const g=k=>(document.getElementById(`li-${k}-${idx}`)?.value||'').trim();
+    const nome=g('nome'),det=g('det'),un=g('un'),qraw=g('qtd'),vraw=g('vu');
+    if(!nome&&!det&&!un&&!qraw&&!vraw)return;
+    if(!nome){semNome=true;return;}
+    const q=parseFloat(qraw)||1,vu=parseFloat(vraw)||0,tot=r2(q*vu),n=catalogo.length+1;
+    const cat=inferirCategoria(nome,det)||'';
+    itens.push({categoria:cat,fornecedor:'A definir',valor_ata:tot,valor_item:0,num:n,nome,unidade:un,qtd:q,valor_unit:vu,lote:'',secao:'',grupo:''});
+    catalogo.push({num:n,nome,detalhamento:det,unidade:un,qtd:q,valor_unit:vu,valor_total:tot,categoria:cat,lote:'',secao:'',grupo:''});
   });
+  if(semNome){showToast('⚠️ Informe o nome de todos os itens preenchidos.','var(--warning)');return;}
   itens.push({categoria:'FRETE',fornecedor:'—',valor_ata:0,valor_item:0});
-  const savedL=await insLic({ata,orgao,objeto:document.getElementById('lic-objeto').value.trim(),contrato:document.getElementById('lic-contrato')?.value.trim()||'',inicio:document.getElementById('lic-inicio').value,fim:document.getElementById('lic-fim').value,status:'ATIVO',itens},'criar licitação');
+  const savedL=await insLic({ata,orgao,objeto:document.getElementById('lic-objeto').value.trim(),contrato:document.getElementById('lic-contrato')?.value.trim()||'',inicio:document.getElementById('lic-inicio').value,fim:document.getElementById('lic-fim').value,status:'ATIVO',itens,catalogo},'criar licitação');
   if(!savedL)return;
-  state.licitacoes.push(toLic(savedL));
+  state.licitacoes.push(toLic(savedL));try{recalcCatalogo();}catch(e){}
   closeModal('modal-lic');showToast('✅ Licitação criada!');renderLicitacoes();
 }
 
