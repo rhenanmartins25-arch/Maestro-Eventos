@@ -489,6 +489,13 @@ select option{background:var(--surface2)}
           <h2 style="margin:0;font-size:16px;font-weight:600">Ordens de Serviço</h2>
           <button class="btn btn-primary btn-sm" onclick="openNovaOS()">＋ Nova OS</button>
         </div>
+        <div id="os-graficos" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px"></div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+          <label style="font-size:12px;color:var(--muted)">Produtor</label><select id="osf-prod" onchange="renderOrdens()" style="max-width:200px"></select>
+          <label style="font-size:12px;color:var(--muted)">Comprador</label><select id="osf-comp" onchange="renderOrdens()" style="max-width:200px"></select>
+          <button class="btn btn-ghost btn-sm" onclick="osLimparFiltros()">Limpar filtros</button>
+          <span id="osf-count" style="font-size:12px;color:var(--muted)"></span>
+        </div>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Nº OS</th><th>Evento</th><th>Data</th><th>Prazo</th><th>Cliente</th><th>Produtor</th><th>Comprador</th><th>Status</th><th></th></tr></thead>
@@ -983,6 +990,17 @@ select option{background:var(--surface2)}
   </div>
 </div>
 
+<div class="modal-bg" id="modal-resp">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-header"><span class="modal-title">✏️ Alterar responsáveis</span><button class="modal-close" onclick="closeModal('modal-resp')">✕</button></div>
+    <div class="modal-body">
+      <div id="resp-os" style="font-size:12px;color:var(--muted);margin-bottom:10px"></div>
+      <div class="form-group"><label>Produtor</label><select id="resp-prod"></select></div>
+      <div class="form-group"><label>Comprador</label><select id="resp-comp"></select></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-resp')">Cancelar</button><button class="btn btn-primary" onclick="salvarResp()">💾 Salvar</button></div>
+  </div>
+</div>
 <div class="modal-bg" id="modal-itemdesc">
   <div class="modal" style="max-width:760px">
     <div class="modal-header"><span class="modal-title" id="idesc-title">📝 Descrições do item</span><button class="modal-close" onclick="closeModal('modal-itemdesc')">✕</button></div>
@@ -2064,8 +2082,51 @@ function renderKanban(){
 // ══════════════════════════
 //  RENDER: ORDENS
 // ══════════════════════════
+function osLimparFiltros(){document.getElementById('osf-prod').value='';document.getElementById('osf-comp').value='';renderOrdens();}
+function osFiltrarPor(campo,nome){document.getElementById(campo==='produtor'?'osf-prod':'osf-comp').value=nome;renderOrdens();}
+function osGraficos(){
+  const box=document.getElementById('os-graficos');
+  const cores={produtor:'#818cf8',comprador:'#34d399'};
+  box.innerHTML=['produtor','comprador'].map(c=>{
+    const m={};state.ordens.forEach(o=>{const n=o[c]||'(sem '+c+')';m[n]=(m[n]||0)+1;});
+    const l=Object.entries(m).sort((a,b)=>b[1]-a[1]),mx=Math.max(1,...l.map(x=>x[1]));
+    return `<div class="stat-card" style="padding:12px 14px"><div style="font-size:12px;font-weight:600;margin-bottom:8px">OS por ${c==='produtor'?'Produtor':'Comprador'} <span style="color:var(--muted);font-weight:400">(${state.ordens.length} no total)</span></div>`+
+      (l.map(([n,q])=>`<div style="display:flex;align-items:center;gap:8px;margin:5px 0;cursor:pointer" onclick="osFiltrarPor('${c}','${n.replace(/'/g,"\\'")}')" title="Filtrar"><div style="width:120px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${n}</div><div style="flex:1;background:var(--border);border-radius:4px;height:14px"><div style="width:${q/mx*100}%;background:${cores[c]};height:14px;border-radius:4px"></div></div><div style="width:24px;text-align:right;font-size:12px;font-weight:600">${q}</div></div>`).join('')||'<div style="color:var(--muted);font-size:12px">Sem dados</div>')+`</div>`;
+  }).join('');
+}
+function osFillFiltro(id,campo){
+  const el=document.getElementById(id),cur=el.value;
+  const nomes=[...new Set(state.ordens.map(o=>o[campo]).filter(Boolean))].sort();
+  el.innerHTML='<option value="">Todos</option>'+nomes.map(n=>`<option value="${n}">${n}</option>`).join('');
+  el.value=nomes.includes(cur)?cur:'';
+}
+function osEditarResp(id){
+  if(!(currentUser&&currentUser.perfil==='administrador'))return showToast('🔒 Somente o administrador pode alterar responsáveis.','var(--warning)');
+  const os=state.ordens.find(o=>o.id===id);if(!os)return;
+  window._respOS=id;
+  const nomes=[...new Set(state.usuarios.filter(u=>u.ativo).map(u=>u.nome).concat(state.ordens.flatMap(x=>[x.produtor,x.comprador]).filter(Boolean)))].sort();
+  const opts=v=>nomes.map(n=>`<option value="${n}"${n===v?' selected':''}>${n}</option>`).join('');
+  document.getElementById('resp-os').textContent=os.numero+' — '+(os.titulo||'');
+  document.getElementById('resp-prod').innerHTML=opts(os.produtor);
+  document.getElementById('resp-comp').innerHTML=opts(os.comprador);
+  openModal('modal-resp');
+}
+async function salvarResp(){
+  const os=state.ordens.find(o=>o.id===window._respOS);if(!os)return;
+  const pr=document.getElementById('resp-prod').value,cp=document.getElementById('resp-comp').value;
+  const ant=`${os.produtor||'-'}/${os.comprador||'-'}`;
+  os.produtor=pr;os.comprador=cp;
+  (os.logs=os.logs||[]).push({acao:`Responsáveis alterados (Produtor/Comprador: ${ant} → ${pr}/${cp})`,user:usuarioNome(),dt:nowDt()});
+  await dbUpdate('ordens_servico',os.id,{produtor:pr,comprador:cp,logs:os.logs},'responsáveis');
+  closeModal('modal-resp');renderOrdens();try{renderKanban();renderDashboard();}catch(e){}
+  showToast('✅ Responsáveis atualizados','var(--success)');
+}
 function renderOrdens(){
-  const sorted=[...state.ordens].sort((a,b)=>{
+  osGraficos();osFillFiltro('osf-prod','produtor');osFillFiltro('osf-comp','comprador');
+  const fp=document.getElementById('osf-prod').value,fc=document.getElementById('osf-comp').value;
+  const lista=state.ordens.filter(o=>(!fp||o.produtor===fp)&&(!fc||o.comprador===fc));
+  document.getElementById('osf-count').textContent=(fp||fc)?`${lista.length} de ${state.ordens.length} OS`:'';
+  const sorted=[...lista].sort((a,b)=>{
     const da=diasParaEvento(a),db=diasParaEvento(b);
     if(da===null&&db===null)return 0;if(da===null)return 1;if(db===null)return -1;return da-db;
   });
@@ -2079,7 +2140,7 @@ function renderOrdens(){
       <td style="font-size:12px">${o.produtor||'—'}</td>
       <td style="font-size:12px">${o.comprador||'—'}</td>
       <td>${statusBadge(o.status)}</td>
-      <td><button class="btn btn-ghost btn-sm" onclick="openDetail(${o.id})">Ver</button></td>
+      <td style="white-space:nowrap"><button class="btn btn-ghost btn-sm" onclick="openDetail(${o.id})">Ver</button> <button class="btn btn-ghost btn-sm" onclick="osEditarResp(${o.id})" title="Alterar produtor/comprador">✏️</button></td>
     </tr>`).join('');
 }
 
