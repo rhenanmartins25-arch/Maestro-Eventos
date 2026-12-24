@@ -613,7 +613,7 @@ select option{background:var(--surface2)}
         </div>
         <div class="stats-row" id="rec-kpis"></div>
         <div class="table-wrap" style="margin-bottom:20px"><table>
-          <thead><tr><th>OS</th><th>Cliente</th><th>Evento</th><th>NF emitida em</th><th>Valor faturado</th><th>Custo</th><th>Resultado</th><th>Margem bruta</th></tr></thead>
+          <thead><tr><th>OS</th><th>Cliente</th><th>Evento</th><th>NF emitida em</th><th>Valor faturado</th><th>Custo</th><th>Resultado</th><th>Margem bruta</th><th>Situação</th></tr></thead>
           <tbody id="fin-faturado"></tbody></table></div>
         </div>
         <div id="fin-pane-pag">
@@ -1127,7 +1127,7 @@ function dbErr(ctx,error){
 const num=v=>v===null||v===undefined?0:Number(v);
 
 const toOS=r=>({id:r.id,numero:r.numero,titulo:r.titulo,data:r.data,data_fim:r.data_fim||'',hora_inicio:r.hora_inicio||'',hora_fim:r.hora_fim||'',cliente:r.cliente||'',local:r.local||'',contrato:r.contrato||'',
-  produtor:r.produtor||'',comprador:r.comprador||'',proposta:num(r.proposta),participantes:num(r.participantes),desc_cliente:r.desc_cliente||'',desc_compra:r.desc_compra||'',desc_interna:r.desc_interna||'',status:r.status,descricao:r.descricao||'',
+  produtor:r.produtor||'',comprador:r.comprador||'',proposta:num(r.proposta),participantes:num(r.participantes),rec_status:r.rec_status||'A_RECEBER',recebido_em:r.recebido_em||'',desc_cliente:r.desc_cliente||'',desc_compra:r.desc_compra||'',desc_interna:r.desc_interna||'',status:r.status,descricao:r.descricao||'',
   proposta_aceita:r.proposta_aceita||undefined,logs:Array.isArray(r.logs)?r.logs:[],cad_itens:Array.isArray(r.cad_itens)?r.cad_itens:[]});
 const toOC=r=>({id:r.id,os_id:r.os_id,fornecedor:r.fornecedor||'—',categoria:r.categoria,descricao:r.descricao||'',qtd:num(r.qtd),
   valor_unit:num(r.valor_unit),valor:num(r.valor),valor_ata:num(r.valor_ata),status:r.status,
@@ -1596,12 +1596,23 @@ function renderRecebimento(){
   document.getElementById('rec-kpis').innerHTML=
     finStat('Total faturado',brMoney(t('proposta')),lista.length+' NF(s) emitida(s)')+
     finStat('Clientes',String(clientes),'com NF emitida')+
-    finStat('Custo (OCs)',brMoney(t('custo')),'Das OS faturadas')+
+    finStat('OS recebidas',String(lista.filter(x=>x.os.rec_status==='RECEBIDO').length),brMoney(lista.filter(x=>x.os.rec_status==='RECEBIDO').reduce((a,x)=>a+x.proposta,0))+' · '+brMoney(lista.filter(x=>x.os.rec_status!=='RECEBIDO').reduce((a,x)=>a+x.proposta,0))+' a receber')+
     finStat('Resultado',brMoney(t('resultado')),'Após custo e imposto');
   const nfData=os=>{const l=[...(os.logs||[])].reverse().find(x=>/^NF emitida/.test(x.acao||''));return l?l.dt:'—';};
   document.getElementById('fin-faturado').innerHTML=lista.length===0
-    ?'<tr><td colspan="8" style="color:var(--muted);font-size:12px">Nenhuma NF emitida no período.</td></tr>'
-    :lista.map(x=>`<tr>${_celOS(x)}<td style="font-size:12px;color:var(--muted)">${catEsc(nfData(x.os))}</td><td><b>${brMoney(x.proposta)}</b></td><td>${brMoney(x.custo)}</td><td>${brMoney(x.resultado)}</td><td>${_pctMargem(x)}</td></tr>`).join('');
+    ?'<tr><td colspan="9" style="color:var(--muted);font-size:12px">Nenhuma NF emitida no período.</td></tr>'
+    :lista.map(x=>`<tr>${_celOS(x)}<td style="font-size:12px;color:var(--muted)">${catEsc(nfData(x.os))}</td><td><b>${brMoney(x.proposta)}</b></td><td>${brMoney(x.custo)}</td><td>${brMoney(x.resultado)}</td><td>${_pctMargem(x)}</td><td><select onchange="recMarcar(${x.os.id},this.value)" style="width:auto;font-size:12px;padding:4px 8px;${x.os.rec_status==='RECEBIDO'?'color:#34d399;border-color:#34d399':'color:#fbbf24'}"><option value="A_RECEBER" ${x.os.rec_status==='RECEBIDO'?'':'selected'}>A receber</option><option value="RECEBIDO" ${x.os.rec_status==='RECEBIDO'?'selected':''}>Recebido</option></select></td></tr>`).join('');
+}
+async function recMarcar(id,val){
+  if(!can('pagar')){showToast('🔒 Sem permissão para alterar o recebimento.','var(--danger)');renderRecebimento();return;}
+  const os=state.ordens.find(o=>o.id===id);if(!os)return;
+  const patch={rec_status:val,recebido_em:val==='RECEBIDO'?hojeISO():null};
+  const ok=await dbUpdate('ordens_servico',id,patch,'recebimento',true);
+  if(ok===false||(_lastDbErr&&/rec_status|recebido_em/.test(_lastDbErr.message||''))){
+    showToast('⚠️ Não foi possível salvar o recebimento. Rode o maestro_schema_v10.sql no Supabase.','var(--warning)');renderRecebimento();return;
+  }
+  os.rec_status=val;os.recebido_em=patch.recebido_em||'';
+  renderRecebimento();showToast(val==='RECEBIDO'?'✅ OS marcada como recebida':'↺ OS voltou para a receber','var(--success)');
 }
 function renderAFaturar(){
   if(!document.getElementById('fin-afaturar')||!podeTela('afaturar'))return;
