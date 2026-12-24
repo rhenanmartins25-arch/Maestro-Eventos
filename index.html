@@ -489,13 +489,8 @@ select option{background:var(--surface2)}
           <h2 style="margin:0;font-size:16px;font-weight:600">Ordens de Serviço</h2>
           <button class="btn btn-primary btn-sm" onclick="openNovaOS()">＋ Nova OS</button>
         </div>
-        <div id="os-graficos" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px"></div>
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
-          <label style="font-size:12px;color:var(--muted)">Produtor</label><select id="osf-prod" onchange="renderOrdens()" style="max-width:200px"></select>
-          <label style="font-size:12px;color:var(--muted)">Comprador</label><select id="osf-comp" onchange="renderOrdens()" style="max-width:200px"></select>
-          <button class="btn btn-ghost btn-sm" onclick="osLimparFiltros()">Limpar filtros</button>
-          <span id="osf-count" style="font-size:12px;color:var(--muted)"></span>
-        </div>
+        <div id="os-resumo" class="stat-card" style="padding:14px 16px;margin-bottom:12px"></div>
+        <div id="os-filtro-tag" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;font-size:12px"></div>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Nº OS</th><th>Evento</th><th>Data</th><th>Prazo</th><th>Cliente</th><th>Produtor</th><th>Comprador</th><th>Status</th><th></th></tr></thead>
@@ -2082,33 +2077,42 @@ function renderKanban(){
 // ══════════════════════════
 //  RENDER: ORDENS
 // ══════════════════════════
-function osLimparFiltros(){document.getElementById('osf-prod').value='';document.getElementById('osf-comp').value='';renderOrdens();}
-function osFiltrarPor(campo,nome){document.getElementById(campo==='produtor'?'osf-prod':'osf-comp').value=nome;renderOrdens();}
-function osGraficos(){
-  const box=document.getElementById('os-graficos');
-  const cores={produtor:'#818cf8',comprador:'#34d399'};
-  box.innerHTML=['produtor','comprador'].map(c=>{
-    const m={};state.ordens.forEach(o=>{const n=o[c]||'(sem '+c+')';m[n]=(m[n]||0)+1;});
-    const l=Object.entries(m).sort((a,b)=>b[1]-a[1]),mx=Math.max(1,...l.map(x=>x[1]));
-    return `<div class="stat-card" style="padding:12px 14px"><div style="font-size:12px;font-weight:600;margin-bottom:8px">OS por ${c==='produtor'?'Produtor':'Comprador'} <span style="color:var(--muted);font-weight:400">(${state.ordens.length} no total)</span></div>`+
-      (l.map(([n,q])=>`<div style="display:flex;align-items:center;gap:8px;margin:5px 0;cursor:pointer" onclick="osFiltrarPor('${c}','${n.replace(/'/g,"\\'")}')" title="Filtrar"><div style="width:120px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${n}</div><div style="flex:1;background:var(--border);border-radius:4px;height:14px"><div style="width:${q/mx*100}%;background:${cores[c]};height:14px;border-radius:4px"></div></div><div style="width:24px;text-align:right;font-size:12px;font-weight:600">${q}</div></div>`).join('')||'<div style="color:var(--muted);font-size:12px">Sem dados</div>')+`</div>`;
-  }).join('');
+let _osFP='',_osFC='';
+const _esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+function osLimparFiltros(){_osFP='';_osFC='';renderOrdens();}
+function osFiltrarPor(campo,i){
+  const nome=(window._osChips||{})[campo+i];
+  if(campo==='produtor')_osFP=(_osFP===nome?'':nome);else _osFC=(_osFC===nome?'':nome);
+  renderOrdens();
 }
-function osFillFiltro(id,campo){
-  const el=document.getElementById(id),cur=el.value;
-  const nomes=[...new Set(state.ordens.map(o=>o[campo]).filter(Boolean))].sort();
-  el.innerHTML='<option value="">Todos</option>'+nomes.map(n=>`<option value="${n}">${n}</option>`).join('');
-  el.value=nomes.includes(cur)?cur:'';
+function osIni(n){const p=String(n||'?').trim().split(/\s+/);return ((p[0]||'?')[0]+(p[1]?p[1][0]:(p[0][1]||''))).toUpperCase();}
+const OS_TONS={produtor:['#534AB7','#7F77DD','#AFA9EC','#CECBF6'],comprador:['#0F6E56','#1D9E75','#5DCAA5','#9FE1CB']};
+function osAvatar(c,nome){
+  if(!nome)return '—';
+  const l=[...new Set(state.ordens.map(o=>o[c]).filter(Boolean))].sort(),cor=OS_TONS[c][Math.max(0,l.indexOf(nome))%4];
+  return `<span style="display:inline-flex;align-items:center;gap:6px"><span style="width:22px;height:22px;border-radius:50%;background:${cor};color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:600">${_esc(osIni(nome))}</span>${_esc(nome)}</span>`;
+}
+function osResumo(){
+  window._osChips={};
+  const bloco=(c,titulo,fil)=>{
+    const m={};state.ordens.forEach(o=>{const n=o[c]||'';if(n)m[n]=(m[n]||0)+1;});
+    const l=Object.entries(m).sort((a,b)=>b[1]-a[1]),tot=l.reduce((x,y)=>x+y[1],0)||1;
+    const barra=l.map(([n,q],i)=>`<div title="${_esc(n)}: ${q}" style="flex:${q};background:${OS_TONS[c][i%4]};opacity:${fil&&fil!==n?.25:1}"></div>`).join('');
+    const chips=l.map(([n,q],i)=>{window._osChips[c+i]=n;const at=fil===n;
+      return `<span role="button" tabindex="0" onclick="osFiltrarPor('${c}',${i})" onkeydown="if(event.key==='Enter')osFiltrarPor('${c}',${i})" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;border:${at?'2px solid '+OS_TONS[c][0]:'1px solid var(--border)'}"><i style="width:8px;height:8px;border-radius:50%;background:${OS_TONS[c][i%4]};display:inline-block"></i>${_esc(n)} <b style="font-weight:600">${q}</b></span>`;}).join('');
+    return `<div style="margin:6px 0"><div style="font-size:13px;font-weight:600;margin-bottom:8px">${titulo} <span style="color:var(--muted);font-weight:400">· ${tot===1&&!l.length?0:tot} OS · clique na pessoa para filtrar</span></div><div style="display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px;background:var(--border)">${barra}</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${chips||'<span style="color:var(--muted);font-size:12px">Sem dados</span>'}</div></div>`;
+  };
+  document.getElementById('os-resumo').innerHTML=bloco('produtor','Produtor',_osFP)+'<div style="border-top:1px solid var(--border);margin:12px 0"></div>'+bloco('comprador','Comprador',_osFC);
 }
 function osEditarResp(id){
   if(!(currentUser&&currentUser.perfil==='administrador'))return showToast('🔒 Somente o administrador pode alterar responsáveis.','var(--warning)');
   const os=state.ordens.find(o=>o.id===id);if(!os)return;
   window._respOS=id;
-  const nomes=[...new Set(state.usuarios.filter(u=>u.ativo).map(u=>u.nome).concat(state.ordens.flatMap(x=>[x.produtor,x.comprador]).filter(Boolean)))].sort();
-  const opts=v=>nomes.map(n=>`<option value="${n}"${n===v?' selected':''}>${n}</option>`).join('');
+  const so=perfil=>state.usuarios.filter(u=>u.ativo&&u.perfil===perfil).map(u=>u.nome).sort();
+  const opts=(l,v)=>{const x=(v&&!l.includes(v))?[v,...l]:l;return x.map(n=>`<option value="${_esc(n)}"${n===v?' selected':''}>${_esc(n)}${l.includes(n)?'':' (atual)'}</option>`).join('');};
   document.getElementById('resp-os').textContent=os.numero+' — '+(os.titulo||'');
-  document.getElementById('resp-prod').innerHTML=opts(os.produtor);
-  document.getElementById('resp-comp').innerHTML=opts(os.comprador);
+  document.getElementById('resp-prod').innerHTML=opts(so('produtor'),os.produtor);
+  document.getElementById('resp-comp').innerHTML=opts(so('comprador'),os.comprador);
   openModal('modal-resp');
 }
 async function salvarResp(){
@@ -2122,10 +2126,10 @@ async function salvarResp(){
   showToast('✅ Responsáveis atualizados','var(--success)');
 }
 function renderOrdens(){
-  osGraficos();osFillFiltro('osf-prod','produtor');osFillFiltro('osf-comp','comprador');
-  const fp=document.getElementById('osf-prod').value,fc=document.getElementById('osf-comp').value;
+  osResumo();
+  const fp=_osFP,fc=_osFC;
   const lista=state.ordens.filter(o=>(!fp||o.produtor===fp)&&(!fc||o.comprador===fc));
-  document.getElementById('osf-count').textContent=(fp||fc)?`${lista.length} de ${state.ordens.length} OS`:'';
+  document.getElementById('os-filtro-tag').innerHTML=(fp||fc)?(fp?`<span style="padding:4px 10px;border-radius:999px;background:rgba(99,102,241,.18);color:#a5b4fc">Produtor: ${_esc(fp)}</span>`:'')+(fc?`<span style="padding:4px 10px;border-radius:999px;background:rgba(99,102,241,.18);color:#a5b4fc">Comprador: ${_esc(fc)}</span>`:'')+`<span style="color:var(--muted)">${lista.length} de ${state.ordens.length} OS</span><span class="link" onclick="osLimparFiltros()" style="margin-left:auto">Limpar filtros</span>`:'';
   const sorted=[...lista].sort((a,b)=>{
     const da=diasParaEvento(a),db=diasParaEvento(b);
     if(da===null&&db===null)return 0;if(da===null)return 1;if(db===null)return -1;return da-db;
@@ -2137,8 +2141,8 @@ function renderOrdens(){
       <td>${fmtPeriodoCel(o)}</td>
       <td>${diasBadge(o)}</td>
       <td style="font-size:12px">${o.cliente}</td>
-      <td style="font-size:12px">${o.produtor||'—'}</td>
-      <td style="font-size:12px">${o.comprador||'—'}</td>
+      <td style="font-size:12px">${osAvatar('produtor',o.produtor)}</td>
+      <td style="font-size:12px">${osAvatar('comprador',o.comprador)}</td>
       <td>${statusBadge(o.status)}</td>
       <td style="white-space:nowrap"><button class="btn btn-ghost btn-sm" onclick="openDetail(${o.id})">Ver</button> <button class="btn btn-ghost btn-sm" onclick="osEditarResp(${o.id})" title="Alterar produtor/comprador">✏️</button></td>
     </tr>`).join('');
