@@ -1130,10 +1130,13 @@ select option{background:var(--surface2)}
     <div class="modal-body">
       <div id="ocfin-resumo" style="background:var(--surface2,rgba(255,255,255,.04));border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:14px;font-size:12px;line-height:1.7"></div>
       <div class="form-row">
-        <div class="form-group"><label>Forma de pagamento *</label><select id="ocfin-forma"><option value="">Selecione…</option><option value="PIX">PIX</option><option value="CARTAO">Cartão</option><option value="BOLETO">Boleto</option><option value="TRANSFERENCIA">Transferência</option></select></div>
+        <div class="form-group"><label>Forma de pagamento *</label><select id="ocfin-forma" onchange="ocfinSync()"><option value="">Selecione…</option><option value="PIX">PIX</option><option value="CARTAO">Cartão</option><option value="BOLETO">Boleto</option><option value="TRANSFERENCIA">Transferência</option></select></div>
         <div class="form-group"><label>Vencimento / data do pagamento *</label><input id="ocfin-data" type="date"></div>
       </div>
-      <div class="form-group" style="max-width:200px"><label>Quantidade de parcelas</label><input id="ocfin-parc" type="number" min="1" max="60" value="1"></div>
+      <div class="form-group" style="max-width:200px"><label>Quantidade de parcelas</label><input id="ocfin-parc" type="number" min="1" max="60" value="1" oninput="ocfinSync()"></div>
+      <div id="ocfin-boleto1" class="form-group" style="display:none"><label>Boleto — parcela 1 (PDF) *</label><input id="ocfin-bol-1" type="file" accept=".pdf,application/pdf"></div>
+      <div id="ocfin-parcs"></div>
+      <div id="ocfin-parc-info" style="font-size:12px;color:var(--muted);margin:-6px 0 10px"></div>
       <div id="ocfin-dados" style="font-size:12px;color:var(--muted);margin:-4px 0 12px"></div>
       <div class="form-group"><label>Nota Fiscal (PDF) *</label><input id="ocfin-nf" type="file" accept=".pdf,application/pdf"></div>
       <div style="font-size:11px;color:var(--muted)">A NF é salva no Drive, na pasta <b>Nota Fiscal</b> da OS.</div>
@@ -1184,7 +1187,7 @@ const toOS=r=>({id:r.id,numero:r.numero,titulo:r.titulo,data:r.data,data_fim:r.d
 const toOC=r=>({id:r.id,os_id:r.os_id,fornecedor:r.fornecedor||'—',categoria:r.categoria,descricao:r.descricao||'',qtd:num(r.qtd),
   valor_unit:num(r.valor_unit),valor:num(r.valor),valor_ata:num(r.valor_ata),status:r.status,
   forma_pagamento:r.forma_pagamento||'',data_pagamento:r.data_pagamento||'',nf_arquivo:r.nf_arquivo||'',nf_url:r.nf_url||'',enviada_fin_em:r.enviada_fin_em||'',
-  parcelas:num(r.parcelas)||1,pag_status:r.pag_status||'A_PAGAR',pago_em:r.pago_em||''});
+  parcelas:num(r.parcelas)||1,pag_status:r.pag_status||'A_PAGAR',pago_em:r.pago_em||'',parcelas_det:Array.isArray(r.parcelas_det)?r.parcelas_det:[]});
 const toForn=r=>({id:r.id,razao:r.razao,nome_fantasia:r.nome_fantasia||'',cnpj:r.cnpj||'',categoria:r.categoria||'',contato:r.contato||'',telefone:r.telefone||'',
   email:r.email||'',forma_pagamento:r.forma_pagamento||'',banco:r.banco||'',agencia:r.agencia||'',conta:r.conta||'',pix:r.pix||'',itens:Array.isArray(r.itens)?r.itens:[]});
 // Licitação agrupa por SEÇÃO da planilha. Remove linhas vazias antigas e completa a seção dos itens salvos antes desta versão.
@@ -1733,7 +1736,8 @@ function renderPagamentos(){
     :vis.map(x=>{const c=pagClasse(x,hoje),d=diasEntre(x.venc,hoje);
       const badge=x.pago?'':c==='VENCIDO'?`<div class="dias v">${-d} ${-d===1?'dia':'dias'}</div>`:c==='HOJE'?'<div class="dias h">hoje</div>':`<div class="dias f">em ${d} ${d===1?'dia':'dias'}</div>`;
       const pix=x.pix?`<div class="pix"><code title="${attrEsc(x.pix)}">${catEsc(x.pix)}</code><button class="cp" onclick="copiarPix(${x.oc.id})">copiar</button></div>`:'<span style="color:var(--danger);font-size:11px">sem PIX</span>';
-      const parc=x.oc.parcelas>1?`${x.oc.parcelas}x<div style="color:var(--muted);font-size:10px">${brMoney(x.oc.valor/x.oc.parcelas)}/parcela</div>`:'À vista';
+      const det=x.oc.parcelas_det||[];
+      const parc=x.oc.parcelas>1?`${x.oc.parcelas}x<div style="color:var(--muted);font-size:10px">${brMoney(x.oc.valor/x.oc.parcelas)}/parcela</div>`+(det.length?`<div style="font-size:10px;color:var(--muted);margin-top:3px">${det.map(d=>`${d.n}: ${fmtDate(d.venc)}${d.boleto_url?` <a href="${attrEsc(d.boleto_url)}" target="_blank" rel="noopener" style="color:var(--accent)">📎</a>`:''}`).join('<br>')}</div>`:''):(det[0]&&det[0].boleto_url?`À vista<div><a href="${attrEsc(det[0].boleto_url)}" target="_blank" rel="noopener" style="color:var(--accent);font-size:11px">📎 Boleto</a></div>`:'À vista');
       return `<tr>
         <td><input type="checkbox" ${_pagSel.has(x.oc.id)?'checked':''} onclick="pagSel(${x.oc.id},this.checked)"></td>
         <td style="white-space:nowrap"><b>${fmtDate(x.venc)}</b>${badge}</td>
@@ -3969,6 +3973,31 @@ function gerarNF(id){
 
 // ── Enviar OC ao Financeiro ──
 let _ocFinId=null;
+function ocfinSync(){
+  const forma=document.getElementById('ocfin-forma').value,boleto=forma==='BOLETO';
+  let n=parseInt(document.getElementById('ocfin-parc').value)||1;n=Math.max(1,Math.min(60,n));
+  document.getElementById('ocfin-boleto1').style.display=boleto?'block':'none';
+  const box=document.getElementById('ocfin-parcs');
+  const oc=state.ordens_compra.find(o=>o.id===_ocFinId);
+  const cada=oc?oc.valor/n:0;
+  [...box.children].forEach(d=>{if(+d.dataset.n>n)d.remove();});
+  for(let i=2;i<=n;i++){
+    let d=box.querySelector(`[data-n="${i}"]`);
+    if(!d){
+      d=document.createElement('div');d.dataset.n=i;
+      d.style.cssText='display:grid;grid-template-columns:110px 1fr;gap:10px;align-items:end;margin-bottom:10px;padding:10px;border:1px solid var(--border);border-radius:8px';
+      d.innerHTML=`<div style="font-size:12px;font-weight:600">Parcela ${i}<div class="ocfin-val" style="font-weight:400;color:var(--muted);font-size:11px"></div></div>
+        <div class="form-row" style="margin:0"><div class="form-group" style="margin:0"><label>Vencimento *</label><input type="date" id="ocfin-venc-${i}"></div>
+        <div class="form-group ocfin-bol" style="margin:0"><label>Boleto (PDF) *</label><input type="file" id="ocfin-bol-${i}" accept=".pdf,application/pdf"></div></div>`;
+      box.appendChild(d);
+    }
+    d.querySelector('.ocfin-bol').style.display=boleto?'block':'none';
+    d.querySelector('.ocfin-val').textContent=brMoney(cada);
+  }
+  const lab=document.getElementById('ocfin-parc-info');
+  if(lab)lab.textContent=n>1?`${n} parcelas de ${brMoney(cada)} (a última ajusta os centavos)`:'';
+}
+
 function dadosPagForn(oc){
   const f=state.fornecedores.find(x=>x.razao===oc.fornecedor);
   if(!f)return '';
@@ -3992,6 +4021,9 @@ function abrirEnvioFin(id){
   const d=dadosPagForn(oc);
   document.getElementById('ocfin-dados').innerHTML=d?('Dados do fornecedor:<br>'+d):'Fornecedor sem dados bancários cadastrados.';
   document.getElementById('ocfin-btn').disabled=false;
+  document.getElementById('ocfin-parcs').innerHTML='';
+  const b1=document.getElementById('ocfin-bol-1');if(b1)b1.value='';
+  ocfinSync();
   openModal('modal-oc-fin');
 }
 async function enviarOCFin(){
@@ -4005,16 +4037,40 @@ async function enviarOCFin(){
   if(!data){showToast('⚠️ Informe a data do pagamento.','var(--warning)');return;}
   if(!nf){showToast('⚠️ Anexe a Nota Fiscal (PDF).','var(--warning)');return;}
   if(!/\.pdf$/i.test(nf.name)&&nf.type!=='application/pdf'){showToast('⚠️ A Nota Fiscal deve ser um PDF.','var(--warning)');return;}
+  const nParc=Math.max(1,Math.min(60,parseInt(document.getElementById('ocfin-parc').value)||1));
+  const boleto=forma==='BOLETO';
+  const ehPdfImg=f=>/\.pdf$/i.test(f.name)||f.type==='application/pdf';
+  const partes=[{n:1,venc:data,file:boleto?document.getElementById('ocfin-bol-1').files[0]:null}];
+  for(let i=2;i<=nParc;i++)partes.push({n:i,venc:document.getElementById(`ocfin-venc-${i}`)?.value||'',file:boleto?document.getElementById(`ocfin-bol-${i}`)?.files[0]:null});
+  for(const x of partes){
+    if(!x.venc){showToast(`⚠️ Informe o vencimento da parcela ${x.n}.`,'var(--warning)');return;}
+    if(boleto&&!x.file){showToast(`⚠️ Anexe o boleto da parcela ${x.n}.`,'var(--warning)');return;}
+    if(boleto&&!ehPdfImg(x.file)){showToast(`⚠️ O boleto da parcela ${x.n} deve ser um PDF.`,'var(--warning)');return;}
+    if(x.n>1&&x.venc<partes[x.n-2].venc){showToast(`⚠️ O vencimento da parcela ${x.n} é anterior ao da parcela ${x.n-1}.`,'var(--warning)');return;}
+  }
   const btn=document.getElementById('ocfin-btn');btn.disabled=true;
   showToast('☁️ Enviando a Nota Fiscal para o Drive...','var(--info)');
   const base=nf.name.replace(/\.pdf$/i,'');
   const r=await enviarArquivoDrive(os,'Nota Fiscal',`NF - ${oc.fornecedor} - ${base}`,await lerArquivoBase64(nf));
   if(!r.ok&&!r.naoConfigurado){btn.disabled=false;showToast('⚠️ Não foi possível salvar a NF no Drive: '+r.erro+' — nada foi enviado ao Financeiro.','var(--danger)');return;}
-  const parcelas=Math.max(1,Math.min(60,parseInt(document.getElementById('ocfin-parc').value)||1));
-  const patch={status:'ENVIADA_FIN',parcelas,pag_status:'A_PAGAR',pago_em:null,forma_pagamento:forma,data_pagamento:data,nf_arquivo:nf.name,nf_url:r.url||'',enviada_fin_em:new Date().toISOString()};
+  const parcelas=nParc;
+  const centavos=Math.round(oc.valor*100),bc=Math.floor(centavos/parcelas);
+  const det=[];
+  for(const x of partes){
+    const valor=(x.n===parcelas?centavos-bc*(parcelas-1):bc)/100;
+    const it={n:x.n,venc:x.venc,valor};
+    if(x.file){
+      showToast(`☁️ Enviando boleto da parcela ${x.n}...`,'var(--info)');
+      const rb=await enviarArquivoDrive(os,'Ordem de Compra',`Boleto ${x.n}-${parcelas} - ${oc.fornecedor}`,await lerArquivoBase64(x.file));
+      if(!rb.ok&&!rb.naoConfigurado){btn.disabled=false;showToast(`⚠️ Não foi possível salvar o boleto da parcela ${x.n} no Drive: ${rb.erro} — nada foi enviado ao Financeiro.`,'var(--danger)');return;}
+      it.boleto_arquivo=x.file.name;it.boleto_url=rb.url||'';
+    }
+    det.push(it);
+  }
+  const patch={status:'ENVIADA_FIN',parcelas,parcelas_det:det,pag_status:'A_PAGAR',pago_em:null,forma_pagamento:forma,data_pagamento:data,nf_arquivo:nf.name,nf_url:r.url||'',enviada_fin_em:new Date().toISOString()};
   let ok=await dbUpdate('ordens_compra',oc.id,patch,'enviar OC ao financeiro',true);
   let semCol=false;
-  if(!ok&&/forma_pagamento|data_pagamento|nf_arquivo|nf_url|enviada_fin_em/.test((_lastDbErr&&_lastDbErr.message)||'')){
+  if(!ok&&/parcelas_det|forma_pagamento|data_pagamento|nf_arquivo|nf_url|enviada_fin_em/.test((_lastDbErr&&_lastDbErr.message)||'')){
     semCol=true;ok=await dbUpdate('ordens_compra',oc.id,{status:'ENVIADA_FIN'},'enviar OC ao financeiro');
   }else if(!ok)dbErr('enviar OC ao financeiro',_lastDbErr);
   if(!ok){btn.disabled=false;return;}
@@ -4024,7 +4080,7 @@ async function enviarOCFin(){
     dbUpdate('ordens_servico',os.id,{logs:os.logs},'log envio financeiro');
   }
   closeModal('modal-oc-fin');
-  if(semCol)showToast('⚠️ Enviada, mas forma/data/NF NÃO foram gravadas no banco. Rode o maestro_schema_v5.sql e o maestro_schema_v6.sql no Supabase.','var(--warning)');
+  if(semCol)showToast('⚠️ Enviada, mas forma/data/NF NÃO foram gravadas no banco. Rode o maestro_schema_v5.sql, v6 e v12 no Supabase.','var(--warning)');
   else showToast(r.ok?'✅ OC enviada ao Financeiro e NF salva no Drive!':'✅ OC enviada ao Financeiro (NF não salva no Drive: não configurado).','var(--success)');
   if(os)openDetail(os.id);
   renderCompras();
