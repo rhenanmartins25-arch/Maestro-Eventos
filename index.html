@@ -6,7 +6,21 @@
 <title>Maestro Eventos – Sistema de Produção</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('maestro_tema')==='claro'?'light':'dark')}catch(e){}</script>
 <style>
+:root[data-theme=light]{--bg:#f3f5fa;--surface:#ffffff;--surface2:#eef1f8;--border:#d5dbea;--text:#1e2433;--muted:#5b6678;color-scheme:light}
+[data-theme=light] tr:hover td{background:rgba(0,0,0,.025)}
+[data-theme=light] .anmeter{background:rgba(0,0,0,.08)}
+[data-theme=light] .ancmp .t{background:rgba(0,0,0,.07)}
+[data-theme=light] .dstep:hover{background:rgba(0,0,0,.04)}
+[data-theme=light] svg circle[stroke="rgba(255,255,255,.08)"]{stroke:rgba(0,0,0,.09)}
+[data-theme=light] [style*="color:#34d399"],[data-theme=light] [style*="color: #34d399"]{color:#059669!important}
+[data-theme=light] [style*="color:#fbbf24"]{color:#b45309!important}
+[data-theme=light] [style*="color:#818cf8"],[data-theme=light] [style*="color:#a5b4fc"]{color:#4f46e5!important}
+[data-theme=light] [style*="color:#f87171"]{color:#dc2626!important}
+[data-theme=light] [style*="color:#94a3b8"]{color:#5b6678!important}
+[data-theme=light] [style*="color:#a78bfa"]{color:#7c3aed!important}
+[data-theme=light] .modal-bg{background:rgba(30,36,51,.45)}
 :root{--bg:#0f1117;--surface:#1a1d27;--surface2:#22263a;--border:#2e3350;--accent:#6366f1;--accent2:#8b5cf6;--success:#10b981;--warning:#f59e0b;--danger:#ef4444;--info:#3b82f6;--text:#e2e8f0;--muted:#64748b;--radius:10px}
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 body{background:var(--bg);color:var(--text);font-family:'Inter',system-ui,sans-serif;min-height:100vh;font-size:14px;line-height:1.5}
@@ -432,6 +446,7 @@ select option{background:var(--surface2)}
       <div class="topbar-title" id="page-title">Dashboard</div>
       <div class="topbar-actions">
         <span id="db-badge" style="font-size:11px;color:var(--muted);margin-right:12px">● Conectando...</span>
+        <button class="btn btn-ghost btn-sm" id="tema-btn" onclick="alternarTema()" title="Alternar tela escura / clara" style="margin-right:6px">☀️ Clara</button>
         <button class="btn btn-ghost btn-sm" onclick="openNovaOS()">＋ Nova OS</button>
         <button class="btn btn-primary btn-sm" onclick="showToast('🔔 Sem notificações novas')">🔔</button>
         <div class="user-box" style="position:relative;margin-left:6px;padding:0 0 0 10px;border:0;border-left:1px solid var(--border)">
@@ -1790,6 +1805,16 @@ async function pagMarcar(ids,status){
   else showToast(status==='PAGO'?'✅ Marcado como pago':'↩️ Marcado como a pagar','var(--success)');
 }
 
+function aplicarTema(t){
+  document.documentElement.setAttribute('data-theme',t);
+  const b=document.getElementById('tema-btn');if(b)b.textContent=t==='light'?'🌙 Escura':'☀️ Clara';
+}
+function alternarTema(){
+  const novo=document.documentElement.getAttribute('data-theme')==='light'?'dark':'light';
+  aplicarTema(novo);
+  try{localStorage.setItem('maestro_tema',novo==='light'?'claro':'escuro');}catch(e){}
+}
+document.addEventListener('DOMContentLoaded',()=>aplicarTema(document.documentElement.getAttribute('data-theme')||'dark'));
 async function loadAll(){
   if(!sb){dbStatus(false,'Sem conexão');return false;}
   dbStatus(true,'Carregando...');
