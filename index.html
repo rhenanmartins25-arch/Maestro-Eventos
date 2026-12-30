@@ -991,6 +991,10 @@ select option{background:var(--surface2)}
       </div>
       <div class="form-group"><label>Objeto</label><input id="le-objeto" type="text"></div>
       <div class="form-row">
+        <div class="form-group"><label>CNPJ 1</label><input id="le-cnpj1" type="text" inputmode="numeric" maxlength="18" placeholder="00.000.000/0000-00" oninput="maskCnpj(this)"></div>
+        <div class="form-group"><label>CNPJ 2</label><input id="le-cnpj2" type="text" inputmode="numeric" maxlength="18" placeholder="00.000.000/0000-00" oninput="maskCnpj(this)"></div>
+      </div>
+      <div class="form-row">
         <div class="form-group"><label>Vigência Início</label><input id="le-inicio" type="date"></div>
         <div class="form-group"><label>Vigência Fim</label><input id="le-fim" type="date"></div>
       </div>
@@ -1107,6 +1111,10 @@ select option{background:var(--surface2)}
       </div>
 
       <div class="form-row">
+        <div class="form-group"><label>CNPJ 1</label><input id="lic-cnpj1" type="text" inputmode="numeric" maxlength="18" placeholder="00.000.000/0000-00" oninput="maskCnpj(this)"></div>
+        <div class="form-group"><label>CNPJ 2</label><input id="lic-cnpj2" type="text" inputmode="numeric" maxlength="18" placeholder="00.000.000/0000-00" oninput="maskCnpj(this)"></div>
+      </div>
+      <div class="form-row">
         <div class="form-group"><label>Vigência Início</label><input id="lic-inicio" type="date"></div>
         <div class="form-group"><label>Vigência Fim</label><input id="lic-fim" type="date"></div>
       </div>
@@ -1216,7 +1224,7 @@ function migrarGastosAdm(l){
   });
   return mudou;
 }
-const toLic=r=>{const l={id:r.id,ata:r.ata,orgao:r.orgao||'',objeto:r.objeto||'',contrato:r.contrato||'',inicio:r.inicio||'',fim:r.fim||'',
+const toLic=r=>{const l={id:r.id,ata:r.ata,orgao:r.orgao||'',cnpj1:r.cnpj1||'',cnpj2:r.cnpj2||'',objeto:r.objeto||'',contrato:r.contrato||'',inicio:r.inicio||'',fim:r.fim||'',
   responsavel:(r.responsavel&&typeof r.responsavel==='object')?r.responsavel:{},status:r.status||'ATIVO',itens:Array.isArray(r.itens)?r.itens:[],catalogo:Array.isArray(r.catalogo)?r.catalogo:[]};
   l._migrou=migrarGastosAdm(l);
   if(r.fonte){l._fonte=r.fonte;l._catalogo=true;} return l;};
@@ -2335,7 +2343,7 @@ function renderLicitacoes(){
         <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
           <div>
             <span class="link" style="font-weight:700;color:var(--accent);cursor:pointer" title="Clique para ver os itens desta licitação" onclick="verCatalogoLic(${l.id})">${l.ata} 🔎</span>
-            ${l.contrato?`<span style="font-size:11px;color:var(--muted);margin-left:8px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px">Contrato: ${l.contrato}</span>`:''}
+            ${l.contrato?`<span style="font-size:11px;color:var(--muted);margin-left:8px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px">Contrato: ${l.contrato}</span>`:''}${[l.cnpj1,l.cnpj2].filter(Boolean).map((c,k)=>`<span style="font-size:11px;color:var(--muted);margin-left:8px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px">CNPJ ${k+1}: ${catEsc(c)}</span>`).join('')}
             <span style="font-size:12px;color:var(--muted);margin-left:8px">${l.orgao}</span>
             ${l._catalogo?'<span style="font-size:10px;background:var(--accent);color:#fff;border-radius:4px;padding:1px 6px;margin-left:8px">📂 importado</span>':''}
           </div>
@@ -2543,7 +2551,7 @@ function editarLicInfo(licId){
   const iso=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')?d:'';
   const set=(id,v)=>document.getElementById(id).value=v||'';
   set('le-ata',l.ata);set('le-orgao',l.orgao);set('le-contrato',l.contrato);set('le-objeto',l.objeto);
-  set('le-resp-nome',(l.responsavel||{}).nome);set('le-resp-tel',(l.responsavel||{}).telefone);set('le-resp-email',(l.responsavel||{}).email);set('le-inicio',iso(l.inicio));set('le-fim',iso(l.fim));set('le-status',l.status||'ATIVO');
+  set('le-cnpj1',l.cnpj1);set('le-cnpj2',l.cnpj2);set('le-resp-nome',(l.responsavel||{}).nome);set('le-resp-tel',(l.responsavel||{}).telefone);set('le-resp-email',(l.responsavel||{}).email);set('le-inicio',iso(l.inicio));set('le-fim',iso(l.fim));set('le-status',l.status||'ATIVO');
   openModal('modal-licedit');
 }
 async function salvarLicEdit(){
@@ -2555,16 +2563,18 @@ async function salvarLicEdit(){
   if(state.licitacoes.some(x=>x!==l&&x.ata===ata)){showToast('⚠️ Já existe uma licitação com este nome!','var(--warning)');return;}
   const iso=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'');
   const ini=v('le-inicio')||(iso(l.inicio)?'':l.inicio||''),fim=v('le-fim')||(iso(l.fim)?'':l.fim||'');
+  for(const [k,n] of [['le-cnpj1','CNPJ 1'],['le-cnpj2','CNPJ 2']]){const d=v(k).replace(/\D/g,'');if(d&&d.length!==14){showToast(`⚠️ ${n} deve ter 14 dígitos (informado: ${d.length}).`,'var(--warning)');return;}}
   const antiga=l.ata;
-  const patch={ata,orgao,contrato:v('le-contrato'),objeto:v('le-objeto'),inicio:ini,fim:fim,status:document.getElementById('le-status').value};
+  const patch={ata,orgao,cnpj1:v('le-cnpj1'),cnpj2:v('le-cnpj2'),contrato:v('le-contrato'),objeto:v('le-objeto'),inicio:ini,fim:fim,status:document.getElementById('le-status').value};
   const resp={nome:v('le-resp-nome'),telefone:v('le-resp-tel'),email:v('le-resp-email')};
   if(resp.email&&!/^\S+@\S+\.\S+$/.test(resp.email)){showToast('⚠️ E-mail do responsável inválido.','var(--warning)');return;}
   Object.assign(l,patch,{responsavel:resp});
   if(l.id>0){
     const ok=await dbUpdate('licitacoes',l.id,{...patch,responsavel:resp},'editar licitação',true);
-    if(ok===false||(_lastDbErr&&/responsavel/.test(_lastDbErr.message||''))){
-      await dbUpdate('licitacoes',l.id,patch,'editar licitação');
-      showToast('⚠️ Responsável NÃO salvo no banco. Rode o maestro_schema_v7.sql no Supabase.','var(--warning)');
+    if(ok===false||(_lastDbErr&&/responsavel|cnpj1|cnpj2/.test(_lastDbErr.message||''))){
+      const p2={...patch};delete p2.cnpj1;delete p2.cnpj2;
+      await dbUpdate('licitacoes',l.id,p2,'editar licitação');
+      showToast('⚠️ Responsável/CNPJs NÃO salvos no banco. Rode o maestro_schema_v7.sql e o v13 no Supabase.','var(--warning)');
     }
   }
   if(antiga!==ata){
@@ -4233,6 +4243,11 @@ async function excluirCatForn(i){
   const sel=document.getElementById('fn-cat');[...sel.querySelectorAll('option')].forEach(o=>{if(o.value===c.cod)o.remove();});
   renderCatLista();renderFornecedores();
 }
+function maskCnpj(el){
+  let d=el.value.replace(/\D/g,'').slice(0,14);
+  d=d.replace(/^(\d{2})(\d)/,'$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/,'$1.$2.$3').replace(/\.(\d{3})(\d)/,'.$1/$2').replace(/(\d{4})(\d)/,'$1-$2');
+  el.value=d;
+}
 function maskCnpjCpf(el){
   let d=el.value.replace(/\D/g,'').slice(0,14);
   if(d.length<=11)d=d.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2');
@@ -4331,7 +4346,7 @@ function openNovaLic(){
   const st=document.getElementById('lic-import-status');if(st)st.style.display='none';
   _licItemCount=0;
   document.getElementById('lic-itens-body').innerHTML='';
-  ['lic-ata','lic-orgao','lic-objeto','lic-contrato','lic-inicio','lic-fim','lic-resp-nome','lic-resp-tel','lic-resp-email'].forEach(x=>{const e=document.getElementById(x);if(e)e.value='';});
+  ['lic-ata','lic-orgao','lic-objeto','lic-contrato','lic-inicio','lic-fim','lic-resp-nome','lic-resp-tel','lic-resp-email','lic-cnpj1','lic-cnpj2'].forEach(x=>{const e=document.getElementById(x);if(e)e.value='';});
   openModal('modal-lic');
 }
 
@@ -4351,11 +4366,12 @@ function addLicItem(){
 
 async function insLic(row){
   row.responsavel={nome:document.getElementById('lic-resp-nome').value.trim(),telefone:document.getElementById('lic-resp-tel').value.trim(),email:document.getElementById('lic-resp-email').value.trim()};
+  row.cnpj1=document.getElementById('lic-cnpj1').value.trim();row.cnpj2=document.getElementById('lic-cnpj2').value.trim();
   let sv=await dbInsert('licitacoes',row,'criar licitação',true);
-  if(!sv&&/responsavel/.test((_lastDbErr&&_lastDbErr.message)||'')){
-    const r2={...row};delete r2.responsavel;
+  if(!sv&&/responsavel|cnpj1|cnpj2/.test((_lastDbErr&&_lastDbErr.message)||'')){
+    const r2={...row};delete r2.responsavel;delete r2.cnpj1;delete r2.cnpj2;
     sv=await dbInsert('licitacoes',r2,'criar licitação');
-    if(sv){sv.responsavel=row.responsavel;showToast('⚠️ Responsável NÃO salvo no banco. Rode o maestro_schema_v7.sql no Supabase.','var(--warning)');}
+    if(sv){sv.responsavel=row.responsavel;sv.cnpj1=row.cnpj1;sv.cnpj2=row.cnpj2;showToast('⚠️ Responsável e CNPJs NÃO salvos no banco. Rode o maestro_schema_v7.sql e o v13 no Supabase.','var(--warning)');}
   }else if(!sv){dbErr('criar licitação',_lastDbErr);}
   return sv;
 }
@@ -4364,6 +4380,7 @@ async function salvarLic(){
   const ata=document.getElementById('lic-ata').value.trim();
   const orgao=document.getElementById('lic-orgao').value.trim();
   if(!ata||!orgao){showToast('⚠️ Preencha Nº Ata e Órgão!','var(--warning)');return;}
+  for(const [k,n] of [['lic-cnpj1','CNPJ 1'],['lic-cnpj2','CNPJ 2']]){const d=document.getElementById(k).value.replace(/\D/g,'');if(d&&d.length!==14){showToast(`⚠️ ${n} deve ter 14 dígitos (informado: ${d.length}).`,'var(--warning)');return;}}
   if(state.licitacoes.some(l=>l.ata===ata)){showToast('⚠️ Já existe uma licitação com este nome!','var(--warning)');return;}
   if(_modalImport){
     const m=_modalImport;
