@@ -2829,7 +2829,7 @@ function importarSimulador(input){
   const reader=new FileReader();
   reader.onload=e=>{
     try{
-      const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
+      const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array',sheetStubs:true});
       const ws=wb.Sheets[wb.SheetNames[0]];
       const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
       // cabeçalho: Item | Descrição | Unidade | Qtd | Valor unitário | R$ Total (pelo nome das colunas)
@@ -2870,7 +2870,7 @@ function importarSimulador(input){
           out.push(simLinha(parseInt(numItem),nome,'',String(row[5]||'').trim(),qtd,vUnit,vTotal));
         });
       }
-      if(!out.length){parseGenerico(wb).forEach(it=>out.push(simLinha(it.num,it.nome,it.detalhamento,it.unidade,it.qtd,it.valor_unit,it.valor_total)));}
+      {const g=parseGenerico(wb,true);if(g.length>out.length){out.length=0;g.forEach(it=>out.push(simLinha(it.num,it.nome,it.detalhamento,it.unidade,it.qtd,it.valor_unit,it.valor_total)));}}
       if(!out.length){showToast('⚠️ Não encontrei itens. Use o cabeçalho: Item, Descrição, Unidade, Qtd, Valor Unitário, R$ Total. Colunas lidas: '+_gCabecalhos(wb),'var(--warning)');return;}
       simRender(out,file.name);
       showToast(`Análise de ${out.length} itens concluída`,'var(--success)');
@@ -4586,7 +4586,7 @@ function handleExcelUploadModal(input){
   const reader=new FileReader();
   reader.onload=async function(e){
     try{
-      const wb=XLSX.read(e.target.result,{type:'array'});
+      const wb=XLSX.read(e.target.result,{type:'array',sheetStubs:true});
       const itens=await importarDoPlanilha(wb,file.name,{soModal:true});
       if(!itens||!itens.length){input.value='';return;}
       const nomeBase=file.name.replace(/\.xlsx?$/i,'');
@@ -4613,7 +4613,7 @@ function handleExcelUpload(input){
   reader.onload=e=>{
     try{
       const data=new Uint8Array(e.target.result);
-      const wb=XLSX.read(data,{type:'array'});
+      const wb=XLSX.read(data,{type:'array',sheetStubs:true});
       importarDoPlanilha(wb,file.name);
     }catch(err){
       showToast('❌ Erro ao ler o arquivo: '+err.message,'var(--danger)');
@@ -4639,10 +4639,24 @@ function _gNum(v){
   return parseFloat(t);
 }
 // Leitor genérico por NOME DE COLUNA (qualquer ordem, qualquer aba): Item/Nome, Detalhamento, Unidade, Qtd, Valor unitário, Total
-function parseGenerico(wb){
+// valor de uma célula; se for fórmula sem valor guardado, calcula aritmética simples (=D2*E2, =100*2, =SUM(...) não)
+function _gCelula(ws,addr,d){
+  const c=ws[addr];if(!c)return NaN;
+  if(c.t!=='z'&&c.v!==undefined&&c.v!==''&&c.v!==null){const n=_gNum(c.v);return n;}
+  if(!c.f||(d||0)>6)return NaN;
+  let f=String(c.f).replace(/\$/g,'').replace(/\s/g,'');
+  let bad=false;
+  f=f.replace(/([A-Za-z]{1,3}\d+)/g,m=>{const n=_gCelula(ws,m.toUpperCase(),(d||0)+1);if(isNaN(n))bad=true;return '('+n+')';});
+  f=f.replace(/(\d),(\d)/g,'$1.$2');
+  if(bad||!/^[0-9+\-*\/().eE]+$/.test(f))return NaN;
+  try{const r=Function('"use strict";return ('+f+')')();return isFinite(r)?r:NaN;}catch(e){return NaN;}
+}
+function parseGenerico(wb,soPrimeira){
   const out=[];
-  wb.SheetNames.forEach(sn=>{
-    const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:''});
+  (soPrimeira?wb.SheetNames.slice(0,1):wb.SheetNames).forEach(sn=>{
+    const ws=wb.Sheets[sn];const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
+    const rg=ws['!ref']?XLSX.utils.decode_range(ws['!ref']):{s:{r:0,c:0}};
+    const cel=(i,j)=>{const n=_gCelula(ws,XLSX.utils.encode_cell({r:rg.s.r+i,c:rg.s.c+j}),0);return isNaN(n)?_gNum(rows[i][j]):n;};
     let hi=-1,c={};
     for(let i=0;i<Math.min(rows.length,60)&&hi<0;i++){
       const k={};
@@ -4665,9 +4679,9 @@ function parseGenerico(wb){
       const nome=String(r[c.nome!=null?c.nome:c.det]==null?'':r[c.nome!=null?c.nome:c.det]).replace(/\s+/g,' ').trim();
       const det=c.nome!=null&&c.det!=null?String(r[c.det]||'').replace(/[ \t]+/g,' ').trim().substring(0,1500):'';
       if(!nome||nome.length<2)continue;
-      const vu=c.vu!=null?_gNum(r[c.vu]):NaN,tot=c.tot!=null?_gNum(r[c.tot]):NaN;
+      const vu=c.vu!=null?cel(i,c.vu):NaN,tot=c.tot!=null?cel(i,c.tot):NaN;
       if(isNaN(vu)&&isNaN(tot)){if(/^(se[cç][aã]o|grupo|lote)\b/i.test(nome))secao=nome;continue;}
-      const q=c.qtd!=null?_gNum(r[c.qtd]):NaN;
+      const q=c.qtd!=null?cel(i,c.qtd):NaN;
       const qtd=(!isNaN(q)&&q>0)?q:1;
       const vUnit=!isNaN(vu)?vu:(tot/qtd);
       const num=c.num!=null?parseInt(r[c.num]):NaN;
@@ -4677,9 +4691,17 @@ function parseGenerico(wb){
   return out;
 }
 function _gCabecalhos(wb){
-  try{const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
-    const r=rows.find(x=>x.filter(v=>String(v).trim()).length>=3)||[];
-    return r.map(v=>String(v).trim()).filter(Boolean).slice(0,8).join(' | ');}catch(e){return '';}
+  try{
+    let msg='';
+    wb.SheetNames.forEach(sn=>{
+      const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:''});
+      const hi=rows.findIndex(x=>x.filter(v=>String(v).trim()).length>=3);
+      if(hi<0){msg+=` [aba "${sn}": vazia]`;return;}
+      const abaixo=rows.slice(hi+1).filter(x=>x.some(v=>String(v).trim()!==''));
+      msg+=` [aba "${sn}": cabeçalho: ${rows[hi].map(v=>String(v).trim()).filter(Boolean).slice(0,8).join(' | ')}; linhas de dados: ${abaixo.length}`+(abaixo.length?`; 1ª linha: ${abaixo[0].map(v=>String(v).trim()).slice(0,8).join(' | ')}`:'')+']';
+    });
+    return msg;
+  }catch(e){return '';}
 }
 function parseMEC(wb,itens,secoes){
   _descartados=0;
