@@ -421,7 +421,7 @@ select option{background:var(--surface2)}
   <aside class="sidebar">
     <div class="logo">
       <h1>🎪 Maestro Eventos</h1>
-      <span>Sistema Operacional v2.1 · build 36</span>
+      <span>Sistema Operacional v2.1 · v82</span>
     </div>
     <nav class="nav">
       <div class="nav-section">Principal</div>
@@ -752,7 +752,9 @@ select option{background:var(--surface2)}
         <div class="form-group"><label>Horário Início *</label><input id="f-hora-ini" type="time"></div>
         <div class="form-group"><label>Horário Fim *</label><input id="f-hora-fim" type="time"></div>
       </div>
-      <div class="form-group"><label>Contrato Licitatório *</label><select id="f-contrato"><option value="">Selecione...</option><option value="ATA-2024-001">ATA-2024-001 — Prefeitura Municipal</option><option value="ATA-2024-003">ATA-2024-003 — Governo do Estado</option></select></div>
+      <div class="form-group"><label>Contrato Licitatório *</label><select id="f-contrato" onchange="osEmpAuto()"><option value="">Selecione...</option><option value="ATA-2024-001">ATA-2024-001 — Prefeitura Municipal</option><option value="ATA-2024-003">ATA-2024-003 — Governo do Estado</option></select></div>
+      <div class="form-group"><label>Empresa (logo e dados nos documentos)</label><select id="f-empresa"></select>
+        <div style="font-size:11px;color:var(--muted);margin-top:3px">Sugerida pelo CNPJ 1 do contrato. Cadastre empresas em Configuração › Empresas.</div></div>
       <div class="form-row">
         <div class="form-group"><label>Local do Evento *</label><input id="f-local" type="text" placeholder="Ex: Centro de Convenções"></div>
         <div class="form-group"><label>Nome Cliente *</label><input id="f-cliente" type="text" placeholder="Ex: Secretaria de Educação"></div>
@@ -886,6 +888,13 @@ select option{background:var(--surface2)}
         <div class="form-group"><label>Nome Fantasia</label><input id="emp-fantasia" type="text" placeholder="Nome comercial (opcional)"></div>
         <div class="form-group"><label>CNPJ *</label><input id="emp-cnpj" type="text" inputmode="numeric" maxlength="18" placeholder="00.000.000/0000-00" oninput="maskCnpj(this)"></div>
       </div>
+      <div class="form-group"><label>Endereço</label><input id="emp-endereco" type="text" placeholder="Rua/Quadra, número, cidade/UF (aparece nos documentos)"></div>
+      <div class="form-group"><label>Logo da empresa <span style="font-weight:400;color:var(--muted)">(PNG ou JPG — aparece no cabeçalho dos PDFs)</span></label>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <img id="emp-logo-prev" alt="" style="display:none;height:52px;max-width:140px;object-fit:contain;background:#fff;border-radius:6px;padding:3px">
+          <input type="file" id="emp-logo-file" accept="image/png,image/jpeg" onchange="empLogoSel(this)" style="flex:1;min-width:180px">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="empLogoRem()">Remover logo</button>
+        </div></div>
       <div style="font-size:12px;color:var(--muted);margin:6px 0">Contato</div>
       <div class="form-row">
         <div class="form-group"><label>Nome</label><input id="emp-cont-nome" type="text"></div>
@@ -1088,6 +1097,7 @@ select option{background:var(--surface2)}
       <div id="resp-os" style="font-size:12px;color:var(--muted);margin-bottom:10px"></div>
       <div class="form-group"><label>Produtor</label><select id="resp-prod"></select></div>
       <div class="form-group"><label>Comprador</label><select id="resp-comp"></select></div>
+      <div class="form-group"><label>Empresa (logo e dados nos documentos)</label><select id="resp-emp"></select></div>
     </div>
     <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-resp')">Cancelar</button><button class="btn btn-primary" onclick="salvarResp()">💾 Salvar</button></div>
   </div>
@@ -1246,7 +1256,7 @@ function dbErr(ctx,error){
 }
 const num=v=>v===null||v===undefined?0:Number(v);
 
-const toOS=r=>({id:r.id,numero:r.numero,titulo:r.titulo,data:r.data,data_fim:r.data_fim||'',hora_inicio:r.hora_inicio||'',hora_fim:r.hora_fim||'',cliente:r.cliente||'',local:r.local||'',contrato:r.contrato||'',
+const toOS=r=>({id:r.id,numero:r.numero,titulo:r.titulo,data:r.data,data_fim:r.data_fim||'',hora_inicio:r.hora_inicio||'',hora_fim:r.hora_fim||'',cliente:r.cliente||'',local:r.local||'',contrato:r.contrato||'',empresa_cnpj:r.empresa_cnpj||(typeof _empOSMap==='function'?_empOSMap()[r.id]:'')||'',
   produtor:r.produtor||'',comprador:r.comprador||'',proposta:num(r.proposta),participantes:num(r.participantes),rec_status:r.rec_status||'A_RECEBER',recebido_em:r.recebido_em||'',desc_cliente:r.desc_cliente||'',desc_compra:r.desc_compra||'',desc_interna:r.desc_interna||'',status:r.status,descricao:r.descricao||'',
   proposta_aceita:r.proposta_aceita||undefined,logs:Array.isArray(r.logs)?r.logs:[],cad_itens:Array.isArray(r.cad_itens)?r.cad_itens:[]});
 const toOC=r=>({id:r.id,os_id:r.os_id,fornecedor:r.fornecedor||'—',categoria:r.categoria,descricao:r.descricao||'',qtd:num(r.qtd),
@@ -2229,6 +2239,7 @@ function osEditarResp(id){
   document.getElementById('resp-os').textContent=os.numero+' — '+(os.titulo||'');
   document.getElementById('resp-prod').innerHTML=opts(so('produtor'),os.produtor);
   document.getElementById('resp-comp').innerHTML=opts(so('comprador'),os.comprador);
+  {const lic=(state.licitacoes||[]).find(l=>l.ata===os.contrato)||{};const ef=empPorCnpj(os.empresa_cnpj)||empPorCnpj(lic.cnpj1)||empPorCnpj(lic.cnpj2);document.getElementById('resp-emp').innerHTML=empOptions(os.empresa_cnpj||'');document.getElementById('resp-emp').value=os.empresa_cnpj||(ef?ef.cnpj:'');}
   openModal('modal-resp');
 }
 async function salvarResp(){
@@ -2238,6 +2249,12 @@ async function salvarResp(){
   os.produtor=pr;os.comprador=cp;
   (os.logs=os.logs||[]).push({acao:`Responsáveis alterados (Produtor/Comprador: ${ant} → ${pr}/${cp})`,user:usuarioNome(),dt:nowDt()});
   await dbUpdate('ordens_servico',os.id,{produtor:pr,comprador:cp,logs:os.logs},'responsáveis');
+  const ec=document.getElementById('resp-emp').value;
+  if(ec!==(os.empresa_cnpj||'')){
+    os.empresa_cnpj=ec;_empOSSet(os.id,ec);
+    const ok=await dbUpdate('ordens_servico',os.id,{empresa_cnpj:ec},'empresa da OS',true);
+    if(ok===false)showToast('⚠️ Empresa salva só neste navegador. Rode o maestro_schema_v15.sql no Supabase.','var(--warning)');
+  }
   closeModal('modal-resp');renderOrdens();try{renderKanban();renderDashboard();}catch(e){}
   showToast('✅ Responsáveis atualizados','var(--success)');
 }
@@ -2987,12 +3004,20 @@ function openNovaOS(){
     const lics=state.licitacoes.filter(l=>l.status==='ATIVO'||!l.status);
     sel.innerHTML='<option value="">Selecione...</option>'+lics.map(l=>`<option value="${l.ata}">${l.ata}${l.orgao?' — '+l.orgao:''}</option>`).join('');
   }
+  const fe=document.getElementById('f-empresa');if(fe)fe.innerHTML=empOptions('');
   // Limpar campos
   ['f-titulo','f-data','f-data-fim','f-hora-ini','f-hora-fim','f-local','f-cliente','f-desc','f-proposta','f-participantes'].forEach(id=>{
     const el=document.getElementById(id);if(el)el.value='';
   });
   openModal('modal-os');
 }
+function osEmpAuto(){
+  const l=(state.licitacoes||[]).find(x=>x.ata===document.getElementById('f-contrato').value);
+  const e=l&&(empPorCnpj(l.cnpj1)||empPorCnpj(l.cnpj2));
+  const fe=document.getElementById('f-empresa');if(fe)fe.value=e?e.cnpj:'';
+}
+const _empOSMap=()=>{try{return JSON.parse(localStorage.getItem('maestro_os_emp')||'{}');}catch(e){return {};}};
+function _empOSSet(id,c){try{const m=_empOSMap();m[id]=c;localStorage.setItem('maestro_os_emp',JSON.stringify(m));}catch(e){}}
 async function salvarOS(){
   if(!(can('criarOS')))return deny();
   const titulo=document.getElementById('f-titulo').value.trim();
@@ -3021,12 +3046,15 @@ async function salvarOS(){
     cliente:document.getElementById('f-cliente').value.trim(),
     local:document.getElementById('f-local').value.trim(),
     contrato:document.getElementById('f-contrato').value||'',
+    empresa_cnpj:(document.getElementById('f-empresa')||{}).value||'',
     produtor:document.getElementById('f-produtor').value,
     comprador:document.getElementById('f-comprador').value,
     proposta:parseFloat(document.getElementById('f-proposta').value)||0,
     participantes:parseInt(document.getElementById('f-participantes').value)||0,
     status:'EM_CADASTRAMENTO',logs,cad_itens:[]};
+  const empCnpj=row.empresa_cnpj;let semEmp=false;
   let saved=await dbInsert('ordens_servico',row,'criar OS',true),semColunas=false;
+  if(!saved&&/empresa_cnpj/.test((_lastDbErr&&_lastDbErr.message)||'')){delete row.empresa_cnpj;semEmp=true;saved=await dbInsert('ordens_servico',row,'criar OS',true);}
   let semPart=false;
   if(!saved&&/participantes|desc_/.test((_lastDbErr&&_lastDbErr.message)||'')){
     const r1={...row};delete r1.participantes;delete r1.desc_cliente;delete r1.desc_compra;delete r1.desc_interna;semPart=true;
@@ -3040,7 +3068,8 @@ async function salvarOS(){
   const numero=`OS-${new Date().getFullYear()}-${String(saved.id).padStart(5,'0')}`;
   await dbUpdate('ordens_servico',saved.id,{numero},'numerar OS');
   saved.numero=numero;
-  state.ordens.push(toOS({...saved,data_fim:dataFim,hora_inicio:horaIni,hora_fim:horaFim,participantes:row.participantes}));
+  if(semEmp&&empCnpj)_empOSSet(saved.id,empCnpj);
+  state.ordens.push(toOS({...saved,empresa_cnpj:empCnpj,data_fim:dataFim,hora_inicio:horaIni,hora_fim:horaFim,participantes:row.participantes}));
   closeModal('modal-os');
   ['f-titulo','f-data','f-data-fim','f-hora-ini','f-hora-fim','f-local','f-cliente','f-desc','f-proposta','f-participantes'].forEach(x=>document.getElementById(x).value='');
   document.getElementById('f-contrato').value='';
@@ -3664,47 +3693,13 @@ function voltarStatus(id){
 // ══════════════════════════
 // >>> Dados que saem no cabeçalho da proposta. Ajuste aqui (ou me envie para eu preencher). <<<
 const EMPRESA={
-  nome:'EVENTOS REPRESENTAÇÃO DE MÓVEIS LTDA',
-  cnpj:'05.898.904/0001-08',
-  endereco:'SMPW Quadra 5, Conjunto 12, Lote 2, Casa F',
-  contato:'Tel: (61) 99607-1947 | E-mail: contato@eventuslocacoes.com.br',
+  nome:'Maestro Eventos Ltda',
+  linhas:['Endereço da empresa - Cidade/UF','CNPJ: 00.000.000/0001-00 - Tel.: (00) 0000-0000'],
   cidade:'Brasília',
-  cor:[176,50,50],          // vermelho da marca Eventus
-  logo:null,                // opcional: PNG em base64 (data:image/png;base64,...) — se vazio, desenha o logotipo em vetor
-  assinante:'Eventos Representação de Móveis Ltda'
+  cor:[79,70,229],          // cor de destaque (RGB)
+  logo:null,                // opcional: imagem PNG em base64 (data:image/png;base64,...)
+  assinante:'Maestro Eventos Ltda'
 };
-// Logotipo Eventus desenhado em vetor (quadrado vermelho com o "E" vazado e o nome)
-function pdfLogoEventos(doc,x,y,s){
-  if(EMPRESA.logo){try{doc.addImage(EMPRESA.logo,'PNG',x,y,s,s);return;}catch(e){}}
-  doc.setFillColor(...EMPRESA.cor);doc.rect(x,y,s,s,'F');
-  doc.setFillColor(255,255,255);
-  const t=.05*s,L=x+.2*s,R=x+.787*s,T=y+.236*s,B=y+.77*s;
-  doc.rect(L,T,R-L,t,'F');            // barra de cima
-  doc.rect(L,T,t,B-T+t*.2,'F');       // barra da esquerda
-  doc.rect(R-t,T,t,.28*s,'F');        // lateral direita
-  doc.rect(x+.517*s,y+.48*s,R-(x+.517*s),t,'F'); // barra interna
-  doc.rect(L,B-t*.7,R-L,t*.8,'F');    // barra de baixo
-  doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(Math.max(4,s*.27));
-  doc.text('EVENTUS',x+.53*s,y+.66*s,{align:'center'});
-}
-// Cabeçalho padrão (modelo Eventos): quadro com logo | dados da empresa | título do documento. Retorna o Y logo abaixo.
-function pdfCabEventos(doc,tituloDoc){
-  const M=16,W=210,UW=W-2*M,y0=16,h=36,wl=35,wr=43;
-  doc.setDrawColor(0,0,0);doc.setLineWidth(.3);
-  doc.rect(M,y0,UW,h);doc.line(M+wl,y0,M+wl,y0+h);doc.line(M+UW-wr,y0,M+UW-wr,y0+h);
-  pdfLogoEventos(doc,M+(wl-20)/2,y0+(h-20)/2,20);
-  const x=M+wl+3,w=UW-wl-wr-6;let y=y0+6;
-  doc.setTextColor(0,0,0);doc.setFont('helvetica','bold');doc.setFontSize(8.6);
-  const nl=doc.splitTextToSize(pdfTxt(EMPRESA.nome),w);doc.text(nl,x,y);y+=nl.length*3.7+0.4;
-  doc.setFontSize(6.6);doc.text('CNPJ:',x,y);doc.setFont('helvetica','normal');doc.text(pdfTxt(EMPRESA.cnpj),x+doc.getTextWidth('CNPJ: ')+.3,y);y+=3.2;
-  doc.setFontSize(6.6);[EMPRESA.endereco,EMPRESA.contato].forEach(t=>{const ls=doc.splitTextToSize(pdfTxt(t),w);doc.text(ls,x,y);y+=ls.length*3;});
-  doc.setFont('helvetica','bold');doc.setFontSize(9.5);
-  const tl=doc.splitTextToSize(pdfTxt(tituloDoc),wr-6);
-  doc.text(tl,M+UW-wr/2,y0+h/2-(tl.length-1)*2+1.2,{align:'center'});
-  return y0+h;
-}
-const pdfHeadFix=a=>a;
-const pdfDataExtenso=()=>{const d=new Date();const m=d.toLocaleDateString('pt-BR',{month:'long'});return `${d.getDate()} de ${m[0].toUpperCase()+m.slice(1)} de ${d.getFullYear()}`;};
 const PROPOSTA_OBS=[
   '* Caso haja consumo de alimentação e bebidas (almoço, jantar, água, café e chá), serão cobrados conforme o consumo, na prestação de contas realizada após o evento.',
   '* Caso haja material gráfico, as artes deverão ser disponibilizadas com antecedência de 3 (três) dias úteis à data de montagem do evento.'
@@ -3806,85 +3801,132 @@ async function gerarPropostaPDF(os,tipo,modo){
   if(!its.length){showToast('⚠️ Cadastre ao menos um item para gerar a proposta.','var(--warning)');return false;}
   try{await carregarPDFLibs();}catch(e){showToast('⚠️ Não foi possível carregar o gerador de PDF. Verifique a internet e tente de novo.','var(--danger)');return false;}
   const {jsPDF}=window.jspdf;
+  const EMP=empresaDaOS(os);const li=EMP.logo?await imgDim(EMP.logo):null;
   const doc=new jsPDF({unit:'mm',format:'a4'});
-  const W=210,M=16,UW=W-2*M,TXT=[0,0,0],CINZA=[95,95,95];
-  const titulo=tipo==='final'?'ORÇAMENTO FINAL':'ORÇAMENTO';
+  const W=210,M=14,UW=W-2*M,COR=EMP.cor,CLARA=COR.map(c=>Math.round(c+(255-c)*.82)),MEIA=COR.map(c=>Math.round(c+(255-c)*.55));
+  const TXT=[30,32,40],CINZA=[110,115,128];
+  const titulo=tipo==='final'?'PROPOSTA COMERCIAL FINAL':'PROPOSTA COMERCIAL';
+  const hoje=new Date().toLocaleDateString('pt-BR',{day:'numeric',month:'long',year:'numeric'});
   const agora=new Date().toLocaleString('pt-BR');
-  const lic=(state.licitacoes||[]).find(l=>l.ata===os.contrato)||{};
-  let y=pdfCabEventos(doc,titulo)+7;
-  doc.setTextColor(...TXT);doc.setFont('helvetica','bold');doc.setFontSize(8);doc.text(pdfDataExtenso(),W-M,y,{align:'right'});
-  y+=7;
-  doc.setFont('helvetica','normal');doc.setFontSize(8.5);
-  if(lic.orgao){const ls=doc.splitTextToSize(pdfTxt(String(lic.orgao).toUpperCase()),UW);doc.text(ls,M,y);y+=ls.length*4.2;}
-  y+=3;
-  doc.text(pdfTxt('A/C: '+String(os.cliente||'-').toUpperCase()),M,y);y+=4.4;
-  doc.setFont('helvetica','bold');doc.text('DADOS DO EVENTO:',M,y);y+=4.4;
-  const kv=(k,v)=>{doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.text(pdfTxt(k),M,y);const kw=doc.getTextWidth(pdfTxt(k+' '));doc.setFont('helvetica','normal');
-    const ls=doc.splitTextToSize(pdfTxt(v),UW-kw);doc.text(ls,M+kw,y);y+=ls.length*4.2;};
-  kv('Evento:',os.titulo||'-');
-  kv('Data:',fmtDatas(os)+(fmtHoras(os)?'  |  Horário: '+fmtHoras(os):''));
-  kv('Local:',os.local||'-');
-  if(os.participantes>0)kv('Público estimado:',os.participantes.toLocaleString('pt-BR')+' participantes');
-  if(lic.contrato||os.contrato)kv('Contrato nº:',lic.contrato||os.contrato);
-  y+=2;
-  doc.setFont('helvetica','normal');doc.text('Conforme solicitado, segue abaixo a cotação:',M,y);y+=6;
-  doc.setFont('helvetica','bold');doc.text('ITEM DESCRITIVO',M,y);y+=2.5;
+  const cabecalhoCompleto=()=>pdfCabEmpresa(doc,EMP,li,M,W);
+  const cabecalhoCurto=()=>{
+    doc.setFillColor(...COR);doc.rect(0,0,W,3.2,'F');
+    doc.setTextColor(...TXT);doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.text(pdfTxt(titulo+'  |  '+os.numero),M,10);
+    doc.setFont('helvetica','normal');doc.setTextColor(...CINZA);doc.text(pdfTxt(EMP.nome),W-M,10,{align:'right'});
+    doc.setDrawColor(...MEIA);doc.setLineWidth(.3);doc.line(M,12.5,W-M,12.5);
+  };
+  cabecalhoCompleto();
 
-  const comDesc=modo!=='resumida';
-  let total=0;
-  const body=its.map(it=>{
-    const inf=licInfoDoItem(os,it);const t=cadTotal(it);total+=t;
-    let det='';
-    if(comDesc){const full=(it.desc_cliente||'').trim();det=pdfTxt((full||(inf.det||'')).replace(/\s+/g,' ').trim());if(!full&&det.length>170)det=det.slice(0,170)+'...';}
-    const lin=[pdfTxt(it.descricao||'-')];
-    if(comDesc)lin.push(det);
-    lin.push(brQtd(it.qtd||1),brQtd(it.dias||1),'R$ '+brl(it.unit),'R$ '+brl(t));
-    return lin;
+  // título
+  doc.setTextColor(...TXT);doc.setFont('helvetica','bold');doc.setFontSize(14);doc.text(titulo,W/2,44,{align:'center',charSpace:2.2});
+  doc.setFillColor(...COR);doc.rect(W/2-14,47,28,1,'F');
+  doc.setFontSize(10);doc.text(pdfTxt('Número: '+os.numero),W/2,54,{align:'center'});
+  doc.setFontSize(8.8);doc.text(pdfTxt(EMP.cidade+', '+hoje),W-M,62,{align:'right'});
+
+  // cliente
+  doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...TXT);
+  doc.text(pdfTxt(String(os.cliente||'').toUpperCase()),M,62);
+  // bloco do evento
+  let y=70;
+  doc.setFont('helvetica','bold');doc.setFontSize(9);
+  doc.text(pdfTxt(EMP.nome.replace(/\s+(Ltda|LTDA|S\/A|ME|EPP)\.?$/,'').toUpperCase()),M,y);
+  const wNome=doc.getTextWidth(pdfTxt(EMP.nome.replace(/\s+(Ltda|LTDA|S\/A|ME|EPP)\.?$/,'').toUpperCase()));
+  doc.text('apresenta a proposta comercial para atender a:',M+wNome+2,y);
+  y+=3.5;
+  const lic=(state.licitacoes||[]).find(l=>l.ata===os.contrato)||{};
+  const rp=lic.responsavel||{};
+  const respTxt=[rp.nome,rp.telefone,rp.email].filter(Boolean).join('  |  ')||'-';
+  const linhas=[['Evento:',os.titulo||'-'],['Data:',fmtDatas(os)+(fmtHoras(os)?'   |   Horário: '+fmtHoras(os):'')],['Local:',os.local||'-']];
+  if(os.participantes>0)linhas.push(['Público estimado:',os.participantes.toLocaleString('pt-BR')+' participantes']);
+  linhas.push(['Contrato nº:',lic.contrato||os.contrato||'-'],['Órgão:',lic.orgao||'-'],['Responsável:',respTxt]);
+  const hBox=linhas.length*5.4+5;
+  doc.setFillColor(...CLARA);doc.roundedRect(M,y,UW,hBox,1.6,1.6,'F');
+  doc.setFillColor(...COR);doc.rect(M,y,1.4,hBox,'F');
+  linhas.forEach((l,i)=>{
+    const yy=y+6+i*5.4;
+    doc.setFont('helvetica','bold');doc.setFontSize(8.8);doc.text(pdfTxt(l[0]),M+5,yy);
+    doc.setFont('helvetica','normal');doc.text(pdfTxt(l[1]),M+36,yy);
   });
-  const head=comDesc?['ITEM','DESCRITIVO','QTD.','DIÁRIAS','VALOR UNIT. DIÁRIA','VALOR TOTAL']:['ITEM','QTD.','DIÁRIAS','VALOR UNIT. DIÁRIA','VALOR TOTAL'];
-  const cw=comDesc?[28,55,15,16,35,29]:[83,15,16,35,29];
-  const cs={};cw.forEach((w,i)=>{cs[i]={cellWidth:w};});
-  const ni=comDesc?2:1;cs[ni].halign='center';cs[ni+1].halign='center';cs[ni+2].halign='right';cs[ni+3].halign='right';
+  y+=hBox+6;
+
+  // tabela agrupada por categoria
+  const grupos=[];const gmap={};
+  its.forEach(it=>{const k=it.categoria||'OUTROS';if(!gmap[k]){gmap[k]={nome:k,itens:[]};grupos.push(gmap[k]);}gmap[k].itens.push(it);});
+  const body=[];let seq=0,total=0;
+  grupos.forEach(g=>{
+    body.push([{content:pdfTxt(secCurta(g.nome).toUpperCase()),colSpan:6,styles:{fillColor:CLARA,textColor:COR.map(c=>Math.round(c*.7)),fontStyle:'bold',fontSize:8.6,cellPadding:{top:2.2,bottom:2.2,left:2,right:2}}}]);
+    let sub=0;
+    g.itens.forEach(it=>{
+      seq++;const inf=licInfoDoItem(os,it);const t=cadTotal(it);sub+=t;total+=t;
+      body.push([{content:String(inf.num!=null&&inf.num!==''?inf.num:seq),_z:seq%2===0},
+        {content:'',_nome:pdfTxt(it.descricao||'-'),_full:!!(it.desc_cliente||'').trim(),_det:modo==='resumida'?'':(()=>{const t=pdfTxt(((it.desc_cliente||'').trim()||(inf.det||'')).replace(/\s+/g,' ').trim());return (it.desc_cliente||'').trim()?t:t.slice(0,170)+(t.length>170?'...':'');})()},
+        brQtd(it.qtd||1),brQtd(it.dias||1),brl(it.unit),brl(t)]);
+    });
+    body.push([{content:'Subtotal '+pdfTxt(secCurta(g.nome)),colSpan:5,styles:{halign:'right',fontStyle:'italic',textColor:CINZA,fontSize:7.6}},{content:brl(sub),styles:{fontStyle:'bold',textColor:CINZA,fontSize:7.8,halign:'right'}}]);
+  });
   doc.autoTable({
-    startY:y,margin:{top:16,left:M,right:M,bottom:20},theme:'grid',rowPageBreak:'avoid',
-    head:[pdfHeadFix(head)],body,
-    styles:{font:'helvetica',fontSize:7.4,cellPadding:{top:1.8,bottom:1.8,left:1.6,right:1.6},textColor:[0,0,0],lineColor:[0,0,0],lineWidth:.2,valign:'middle'},
-    headStyles:{fillColor:[255,255,255],textColor:[0,0,0],fontStyle:'bold',halign:'center',fontSize:7.2},
-    columnStyles:cs
+    startY:y,margin:{top:19,left:M,right:M,bottom:20},theme:'plain',rowPageBreak:'avoid',
+    head:[['Item','Descrição do Serviço\\Produto','Qtde','Diárias / Horas','Valor Unitário','Valor Total']],
+    body,
+    styles:{font:'helvetica',fontSize:8.2,cellPadding:{top:1.8,bottom:1.8,left:2,right:2},textColor:TXT,valign:'top',lineWidth:0},
+    headStyles:{fillColor:[200,201,206],textColor:[20,20,25],fontStyle:'bold',fontSize:7.6,valign:'middle'},
+    columnStyles:{0:{cellWidth:13,halign:'left'},1:{cellWidth:UW-107},2:{cellWidth:19,halign:'right'},3:{cellWidth:19,halign:'right'},4:{cellWidth:27,halign:'right'},5:{cellWidth:29,halign:'right'}},
+    didParseCell:d=>{
+      if(d.section==='head'&&d.column.index>=2)d.cell.styles.halign='right';
+      if(d.section==='body'&&d.column.index===1&&d.cell.raw&&d.cell.raw._nome!==undefined){
+        const w=(UW-107)-4,nl=doc.setFont('helvetica','bold').setFontSize(8.4).splitTextToSize(d.cell.raw._nome,w);
+        const dl=d.cell.raw._det?doc.setFont('helvetica','normal').setFontSize(7).splitTextToSize(d.cell.raw._det,w).slice(0,d.cell.raw._full?40:3):[];
+        d.cell.raw._nl=nl;d.cell.raw._dl=dl;
+        d.cell.text=[''];d.cell.styles.minCellHeight=3.6+nl.length*3.7+dl.length*3.1;
+      }
+    },
+    didDrawCell:d=>{
+      if(d.section==='body'&&d.column.index===1&&d.cell.raw&&d.cell.raw._nl){
+        let yy=d.cell.y+3.8;
+        doc.setTextColor(...TXT).setFont('helvetica','bold').setFontSize(8.4);
+        d.cell.raw._nl.forEach(l=>{doc.text(l,d.cell.x+2,yy);yy+=3.7;});
+        if(d.cell.raw._dl.length){doc.setTextColor(...CINZA).setFont('helvetica','normal').setFontSize(7);d.cell.raw._dl.forEach(l=>{doc.text(l,d.cell.x+2,yy);yy+=3.1;});}
+      }
+    },
+    willDrawCell:d=>{
+      // zebra nas linhas de item
+      if(d.section==='body'&&d.row.raw&&d.row.raw[0]&&d.row.raw[0]._z){
+        doc.setFillColor(243,243,246);doc.rect(d.cell.x,d.cell.y,d.cell.width,d.cell.height,'F');
+      }
+    },
+    didDrawPage:d=>{if(d.pageNumber>1)cabecalhoCurto();}
   });
-  let fy=doc.lastAutoTable.finalY;
-  const precisa=h=>{if(fy+h>285-8){doc.addPage();fy=18;}};
-  precisa(70);
-  const wT=29,wL=35,hT=6.5;
-  doc.setFillColor(235,235,235);doc.setDrawColor(0,0,0);doc.setLineWidth(.2);
-  doc.rect(M+UW-wT-wL,fy,wL,hT,'FD');doc.rect(M+UW-wT,fy,wT,hT);
-  doc.setFont('helvetica','bold');doc.setFontSize(7.6);doc.setTextColor(0,0,0);
-  doc.text('TOTAL',M+UW-wT-wL/2,fy+4.4,{align:'center'});
-  doc.text('R$ '+brl(total),M+UW-1.6,fy+4.4,{align:'right'});
-  fy+=hT+9;
-  const linha=(k,v)=>{doc.setFont('helvetica','bold');doc.setFontSize(8.2);doc.text(pdfTxt(k),M,fy);const kw=doc.getTextWidth(pdfTxt(k+' '));doc.setFont('helvetica','normal');
-    const ls=doc.splitTextToSize(pdfTxt(v),UW-kw);doc.text(ls,M+kw,fy);fy+=ls.length*4.2+0.8;};
-  linha('Valor global da proposta:','R$ '+brl(total));
-  doc.setFont('helvetica','normal');doc.setFontSize(7.6);doc.setTextColor(...CINZA);
-  {const ex=doc.splitTextToSize(pdfTxt('('+extensoReais(total).toUpperCase()+')'),UW);doc.text(ex,M,fy);fy+=ex.length*3.6+1.5;}
-  doc.setTextColor(0,0,0);
-  linha('Forma de pagamento:',PROPOSTA_COND.pagamento);
-  linha('Validade da proposta:',PROPOSTA_COND.validade);
-  linha('Prazo de entrega:',PROPOSTA_COND.entrega);
-  fy+=1.5;
-  doc.setFont('helvetica','normal');doc.setFontSize(7.4);doc.setTextColor(...CINZA);
-  PROPOSTA_OBS.forEach(o=>{const ls=doc.splitTextToSize(pdfTxt(o),UW);doc.text(ls,M,fy);fy+=ls.length*3.5+0.8;});
-  fy+=8;
-  doc.setTextColor(0,0,0);doc.setFontSize(8.4);doc.text('Atenciosamente,',M,fy);
-  doc.setDrawColor(0,0,0);doc.setLineWidth(.25);doc.line(M,fy+16,M+70,fy+16);
-  doc.setFont('helvetica','bold');doc.text(pdfTxt(EMPRESA.assinante),M,fy+20.5);
-  doc.line(M+96,fy+16,W-M,fy+16);doc.text(pdfTxt('Cliente: '+(os.cliente||'-')),M+96,fy+20.5);
+
+  // total, extenso, observações, assinatura
+  let fy=doc.lastAutoTable.finalY+3;
+  const precisa=h=>{if(fy+h>287-14){doc.addPage();cabecalhoCurto();fy=22;}};
+  precisa(48);
+  doc.setFillColor(205,206,212);doc.rect(M,fy,UW,8,'F');
+  doc.setFillColor(...COR);doc.rect(M,fy,1.6,8,'F');
+  doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...TXT);
+  doc.text('T O T A L',M+UW-48,fy+5.4,{align:'right'});
+  doc.setFontSize(10.5);doc.text(brl(total),M+UW-2,fy+5.5,{align:'right'});
+  fy+=14;
+  doc.setFontSize(8.6);const ex=pdfTxt('Valor por extenso (R$): '+extensoReais(total).toUpperCase());
+  doc.text(doc.splitTextToSize(ex,UW),M,fy);fy+=doc.splitTextToSize(ex,UW).length*4.2+3;
+  doc.setFont('helvetica','bold');doc.setFontSize(8);doc.text(pdfTxt('Observação:'),M,fy);
+  doc.setFont('helvetica','normal');doc.setFontSize(7.8);doc.setTextColor(...CINZA);
+  const obs=[...PROPOSTA_OBS,`* Validade da proposta: ${PROPOSTA_COND.validade}   -   Prazo de entrega: ${PROPOSTA_COND.entrega}   -   Condição de pagamento: ${PROPOSTA_COND.pagamento}`];
+  let oy=fy;
+  obs.forEach(o=>{const ls=doc.splitTextToSize(pdfTxt(o),UW-24);doc.text(ls,M+22,oy);oy+=ls.length*3.7+0.8;});
+  fy=oy+10;
+  precisa(26);
+  doc.setTextColor(...TXT);doc.setFontSize(8.6);doc.text('Atenciosamente,',M,fy);
+  doc.setDrawColor(...CINZA);doc.setLineWidth(.25);doc.line(M,fy+16,M+70,fy+16);
+  doc.setFont('helvetica','bold');doc.text(pdfTxt(EMP.assinante),M,fy+20.5);
+  doc.setDrawColor(...CINZA);doc.line(M+96,fy+16,W-M,fy+16);
+  doc.setFont('helvetica','bold');doc.setTextColor(...TXT);doc.text(pdfTxt('Cliente: '+(os.cliente||'-')),M+96,fy+20.5);
 
   // rodapé em todas as páginas
   const np=doc.getNumberOfPages();
   for(let i=1;i<=np;i++){
     doc.setPage(i);
-    doc.setDrawColor(150,150,150);doc.setLineWidth(.2);doc.line(M,287,W-M,287);
+    doc.setDrawColor(...MEIA);doc.setLineWidth(.3);doc.line(M,287,W-M,287);
     doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(...CINZA);
     doc.text(pdfTxt(`${os.numero}  |  gerada em ${agora} por ${usuarioNome()}`),M,291);
     doc.text(`Página ${i} de ${np}`,W-M,291,{align:'right'});
@@ -3960,20 +4002,20 @@ async function gerarRelatorioOS(id,modo){
   if(foto&&!fotos.length){showToast('📷 Adicione ao menos uma foto para gerar o Relatório Fotográfico.','var(--warning)');return;}
   if(!foto&&!txt){showToast('📄 Escreva o texto do Relatório de Produção antes de gerar.','var(--warning)');return;}
   try{await carregarPDFLibs();}catch(e){showToast('⚠️ Não foi possível carregar o gerador de PDF.','var(--danger)');return;}
-  const {jsPDF}=window.jspdf;const W=210,M=16;
+  const {jsPDF}=window.jspdf;const EMP=empresaDaOS(os);const li=EMP.logo?await imgDim(EMP.logo):null;const COR=EMP.cor,W=210,M=14;
   const cab=(doc,tit)=>{
-    let y=pdfCabEventos(doc,tit)+7;
-    doc.setTextColor(0,0,0);doc.setFont('helvetica','bold');doc.setFontSize(8);doc.text(pdfDataExtenso(),W-M,y,{align:'right'});y+=7;
-    doc.setFontSize(8.5);doc.setFont('helvetica','bold');doc.text('DADOS DO EVENTO:',M,y);y+=4.6;
+    pdfCabEmpresa(doc,EMP,li,M,W);
+    doc.setTextColor(30,32,40);doc.setFont('helvetica','bold');doc.setFontSize(14);doc.text(pdfTxt(tit),W/2,44,{align:'center',charSpace:1.6});
+    doc.setFillColor(...COR);doc.rect(W/2-14,47,28,1,'F');
+    doc.setFontSize(9.5);
     const L=[['OS:',os.numero],['Evento:',os.titulo||'-'],['Cliente:',os.cliente||'-'],['Local:',os.local||'-'],['Data:',fmtDatas(os)]];
-    L.forEach(([a,b])=>{doc.setFont('helvetica','bold');doc.text(pdfTxt(a),M,y);doc.setFont('helvetica','normal');doc.text(pdfTxt(b),M+18,y);y+=4.6;});
-    return y+4;
+    let y=58;L.forEach(([a,b])=>{doc.setFont('helvetica','bold');doc.text(pdfTxt(a),M,y);doc.setFont('helvetica','normal');doc.text(pdfTxt(b),M+20,y);y+=5.5;});
+    return y+3;
   };
   const rodape=doc=>{const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(120);doc.text(pdfTxt(`${os.numero} - página ${i}/${n}`),W/2,290,{align:'center'});}};
   const doc=new jsPDF({unit:'mm',format:'a4'});
   const rotulo=foto?'Relatório Fotográfico':'Relatório de Produção';
   let y=cab(doc,rotulo.toUpperCase());
-  const M2=M;
   if(foto){
     const cw=(W-2*M-6)/2,maxh=70;let col=0;
     fotos.forEach((f,i)=>{
@@ -4264,7 +4306,54 @@ async function excluirCatForn(i){
   const sel=document.getElementById('fn-cat');[...sel.querySelectorAll('option')].forEach(o=>{if(o.value===c.cod)o.remove();});
   renderCatLista();renderFornecedores();
 }
-let _empEditId=null;
+let _empEditId=null,_empLogo='';
+function empLogoShow(){const im=document.getElementById('emp-logo-prev');if(!im)return;if(_empLogo){im.src=_empLogo;im.style.display='block';}else{im.removeAttribute('src');im.style.display='none';}}
+function empLogoRem(){_empLogo='';const f=document.getElementById('emp-logo-file');if(f)f.value='';empLogoShow();}
+function empLogoSel(inp){
+  const f=inp.files&&inp.files[0];if(!f)return;
+  if(!/^image\/(png|jpe?g)$/i.test(f.type)){showToast('⚠️ Use uma imagem PNG ou JPG.','var(--warning)');inp.value='';return;}
+  const rd=new FileReader();
+  rd.onload=()=>{const im=new Image();im.onload=()=>{
+    const mx=500,k=Math.min(1,mx/Math.max(im.naturalWidth,im.naturalHeight));
+    const cv=document.createElement('canvas');cv.width=Math.round(im.naturalWidth*k);cv.height=Math.round(im.naturalHeight*k);
+    const cx=cv.getContext('2d');const png=/png/i.test(f.type);
+    if(!png){cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);}
+    cx.drawImage(im,0,0,cv.width,cv.height);
+    _empLogo=png?cv.toDataURL('image/png'):cv.toDataURL('image/jpeg',.9);
+    if(png&&_empLogo.length>400000)_empLogo=cv.toDataURL('image/jpeg',.9);
+    empLogoShow();};
+    im.onerror=()=>showToast('⚠️ Não foi possível ler a imagem.','var(--warning)');im.src=rd.result;};
+  rd.readAsDataURL(f);
+}
+function imgDim(u){return new Promise(r=>{const i=new Image();i.onload=()=>r({w:i.naturalWidth,h:i.naturalHeight});i.onerror=()=>r(null);i.src=u;});}
+// empresa que emite os documentos de uma OS: escolhida na OS; senão a do CNPJ 1/2 da licitação; senão o padrão
+function empresaDaOS(os){
+  const lic=(state.licitacoes||[]).find(l=>l.ata===os.contrato)||{};
+  const e=empPorCnpj(os.empresa_cnpj)||empPorCnpj(lic.cnpj1)||empPorCnpj(lic.cnpj2);
+  if(!e)return EMPRESA;
+  const l2=['CNPJ: '+e.cnpj,e.contato_tel?'Tel.: '+e.contato_tel:'',e.contato_email?'E-mail: '+e.contato_email:''].filter(Boolean).join(' - ');
+  return {...EMPRESA,nome:e.razao,linhas:[e.endereco||'',l2].filter(Boolean),logo:e.logo||null,assinante:e.razao};
+}
+// cabeçalho com logo + dados da empresa (layout original)
+function pdfCabEmpresa(doc,EMP,li,M,W){
+  const COR=EMP.cor,TXT=[30,32,40],CINZA=[110,115,128];
+  doc.setFillColor(...COR);doc.rect(0,0,W,3.2,'F');
+  let tx=M+26;
+  if(EMP.logo&&li){
+    const k=Math.min(40/li.w,22/li.h),lw=li.w*k,lh=li.h*k;
+    try{doc.addImage(EMP.logo,/jpe?g/i.test(EMP.logo.slice(0,30))?'JPEG':'PNG',M,9+(22-lh)/2,lw,lh);tx=M+lw+5;}catch(e){}
+  }else{
+    doc.setFillColor(...COR);doc.roundedRect(M,9,21,21,4.5,4.5,'F');
+    const ini=EMP.nome.split(/\s+/).filter(Boolean).slice(0,2).map(x=>x[0].toUpperCase()).join('');
+    doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text(ini,M+10.5,23.6,{align:'center'});
+  }
+  const wmax=W-M-tx;
+  doc.setTextColor(...TXT);doc.setFont('helvetica','bold');doc.setFontSize(11.5);
+  const nl=doc.splitTextToSize(pdfTxt(EMP.nome),wmax);doc.text(nl,tx,15);
+  let yy=15+nl.length*4.6-0.6;
+  doc.setFont('helvetica','normal');doc.setFontSize(7.6);doc.setTextColor(...CINZA);
+  EMP.linhas.forEach(ln=>{const ls=doc.splitTextToSize(pdfTxt(ln),wmax);doc.text(ls,tx,yy);yy+=ls.length*3.6+0.4;});
+}
 function empNome(e){return e.fantasia||e.razao;}
 async function loadEmpresas(){
   let l=[];
@@ -4286,7 +4375,7 @@ function renderEmpresas(){
   const q=(document.getElementById('emp-search').value||'').toLowerCase().replace(/[.\/-]/g,'');
   const lista=(state.empresas||[]).filter(e=>!q||[e.razao,e.fantasia,String(e.cnpj||'').replace(/\D/g,''),e.contato_nome].join(' ').toLowerCase().includes(q));
   document.getElementById('emp-tbody').innerHTML=lista.length?lista.map(e=>`<tr>
-    <td><b>${catEsc(e.razao)}</b>${e.fantasia?`<div style="font-size:11px;color:var(--muted)">${catEsc(e.fantasia)}</div>`:''}</td>
+    <td>${e.logo?`<img src="${e.logo}" alt="" style="height:26px;max-width:60px;object-fit:contain;vertical-align:middle;margin-right:8px;background:#fff;border-radius:4px;padding:1px">`:''}<b>${catEsc(e.razao)}</b>${e.fantasia?`<div style="font-size:11px;color:var(--muted)">${catEsc(e.fantasia)}</div>`:''}</td>
     <td style="font-size:12px">${catEsc(e.cnpj||'')}</td>
     <td style="font-size:12px">${e.contato_nome?catEsc(e.contato_nome):'—'}${e.contato_tel?`<div style="color:var(--muted)">${catEsc(e.contato_tel)}</div>`:''}${e.contato_email?`<div style="color:var(--muted)">${catEsc(e.contato_email)}</div>`:''}</td>
     <td style="font-size:12px">${e.pix?`PIX: ${catEsc(e.pix)}`:''}${e.banco?`<div style="color:var(--muted)">${catEsc(e.banco)} ${e.agencia?'Ag '+catEsc(e.agencia):''} ${e.conta?'Cc '+catEsc(e.conta):''}</div>`:''}${!e.pix&&!e.banco?'—':''}</td>
@@ -4297,14 +4386,15 @@ function openEmpresa(id){
   _empEditId=id||null;
   const e=id?state.empresas.find(x=>x.id===id):null;
   document.getElementById('emp-titulo').textContent=e?'✏️ Editar Empresa':'🏛️ Nova Empresa';
-  const m={'emp-razao':'razao','emp-fantasia':'fantasia','emp-cnpj':'cnpj','emp-cont-nome':'contato_nome','emp-cont-tel':'contato_tel','emp-cont-email':'contato_email','emp-banco':'banco','emp-agencia':'agencia','emp-conta':'conta','emp-pix':'pix'};
+  const m={'emp-endereco':'endereco','emp-razao':'razao','emp-fantasia':'fantasia','emp-cnpj':'cnpj','emp-cont-nome':'contato_nome','emp-cont-tel':'contato_tel','emp-cont-email':'contato_email','emp-banco':'banco','emp-agencia':'agencia','emp-conta':'conta','emp-pix':'pix'};
   for(const k in m)document.getElementById(k).value=e?(e[m[k]]||''):'';
+  _empLogo=e?(e.logo||''):'';const lf=document.getElementById('emp-logo-file');if(lf)lf.value='';empLogoShow();
   openModal('modal-emp');
 }
 async function salvarEmpresa(){
   if(!can('editarEmpresa'))return deny();
   const v=id=>document.getElementById(id).value.trim();
-  const row={razao:v('emp-razao'),fantasia:v('emp-fantasia'),cnpj:v('emp-cnpj'),contato_nome:v('emp-cont-nome'),contato_tel:v('emp-cont-tel'),contato_email:v('emp-cont-email'),banco:v('emp-banco'),agencia:v('emp-agencia'),conta:v('emp-conta'),pix:v('emp-pix')};
+  const row={razao:v('emp-razao'),fantasia:v('emp-fantasia'),cnpj:v('emp-cnpj'),contato_nome:v('emp-cont-nome'),contato_tel:v('emp-cont-tel'),contato_email:v('emp-cont-email'),banco:v('emp-banco'),agencia:v('emp-agencia'),conta:v('emp-conta'),pix:v('emp-pix'),endereco:v('emp-endereco'),logo:_empLogo};
   if(!row.razao||!row.cnpj){showToast('⚠️ Preencha razão social e CNPJ!','var(--warning)');return;}
   const dg=row.cnpj.replace(/\D/g,'');
   if(dg.length!==14){showToast(`⚠️ CNPJ deve ter 14 dígitos (informado: ${dg.length}).`,'var(--warning)');return;}
@@ -4323,7 +4413,7 @@ async function salvarEmpresa(){
     const sv=await dbInsert('empresas',row,'criar empresa',true);
     if(sv)state.empresas.push(sv);else{local=true;state.empresas.push({...row,id:-Date.now(),_local:true});}
   }
-  if(local){try{localStorage.setItem('maestro_empresas',JSON.stringify(state.empresas));}catch(e){}showToast('⚠️ Empresa salva só neste navegador. Rode o maestro_schema_v14.sql no Supabase para gravar no banco.','var(--warning)');}
+  if(local){try{localStorage.setItem('maestro_empresas',JSON.stringify(state.empresas));}catch(e){}showToast('⚠️ Empresa salva só neste navegador. Rode o maestro_schema_v14.sql e o maestro_schema_v15.sql no Supabase para gravar no banco.','var(--warning)');}
   else showToast('✅ Empresa salva!','var(--success)');
   closeModal('modal-emp');renderEmpresas();
 }
