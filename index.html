@@ -432,6 +432,7 @@ select option{background:var(--surface2)}
       <div class="nav-item" onclick="go('fornecedores')"><span class="ico">🏢</span> Fornecedores</div>
       <div class="nav-section">Configuração</div>
       <div class="nav-item" onclick="go('licitacoes')"><span class="ico">📜</span> Licitações</div>
+      <div class="nav-item" onclick="go('empresas')"><span class="ico">🏛️</span> Empresas</div>
       <div class="nav-item" onclick="go('usuarios')"><span class="ico">👤</span> Usuários</div>
       <div class="nav-section restricted">🔒 Financeiro</div>
       <div class="nav-item restricted-item" onclick="go('financeiro')"><span class="ico">💰</span> Financeiro</div>
@@ -681,6 +682,21 @@ select option{background:var(--surface2)}
       </div>
 
       <!-- USUÁRIOS -->
+      <div class="screen" id="screen-empresas">
+        <div class="section-header">
+          <h2>🏛️ Empresas</h2>
+          <div style="display:flex;gap:8px;align-items:center">
+            <input type="text" id="emp-search" placeholder="🔍 Razão social, fantasia ou CNPJ..." oninput="renderEmpresas()" style="font-size:12px;padding:6px 12px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);width:260px">
+            <button class="btn btn-primary btn-sm" onclick="openEmpresa()">＋ Nova Empresa</button>
+          </div>
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:12px">As empresas cadastradas aqui aparecem para escolha nos campos <b>CNPJ 1</b> e <b>CNPJ 2</b> do cadastro de licitação.</div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Razão social / Fantasia</th><th>CNPJ</th><th>Contato</th><th>Dados bancários / PIX</th><th></th></tr></thead>
+          <tbody id="emp-tbody"></tbody>
+        </table></div>
+      </div>
+
       <div class="screen" id="screen-usuarios">
         <div class="section-header">
           <h2>👤 Usuários e Perfis</h2>
@@ -861,6 +877,32 @@ select option{background:var(--surface2)}
 </div>
 
 <!-- Novo Fornecedor / Edição -->
+<div class="modal-bg" id="modal-emp">
+  <div class="modal" style="max-width:640px">
+    <div class="modal-header"><span class="modal-title" id="emp-titulo">🏛️ Nova Empresa</span><button class="modal-close" onclick="closeModal('modal-emp')">✕</button></div>
+    <div class="modal-body">
+      <div class="form-group"><label>Razão Social *</label><input id="emp-razao" type="text" placeholder="Nome da empresa"></div>
+      <div class="form-row">
+        <div class="form-group"><label>Nome Fantasia</label><input id="emp-fantasia" type="text" placeholder="Nome comercial (opcional)"></div>
+        <div class="form-group"><label>CNPJ *</label><input id="emp-cnpj" type="text" inputmode="numeric" maxlength="18" placeholder="00.000.000/0000-00" oninput="maskCnpj(this)"></div>
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin:6px 0">Contato</div>
+      <div class="form-row">
+        <div class="form-group"><label>Nome</label><input id="emp-cont-nome" type="text"></div>
+        <div class="form-group"><label>Telefone</label><input id="emp-cont-tel" type="text" placeholder="(85) 99999-9999"></div>
+        <div class="form-group"><label>E-mail</label><input id="emp-cont-email" type="email"></div>
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin:6px 0">Dados bancários / PIX</div>
+      <div class="form-row">
+        <div class="form-group"><label>Banco</label><input id="emp-banco" type="text"></div>
+        <div class="form-group"><label>Agência</label><input id="emp-agencia" type="text"></div>
+        <div class="form-group"><label>Conta</label><input id="emp-conta" type="text"></div>
+      </div>
+      <div class="form-group"><label>Chave PIX</label><input id="emp-pix" type="text" placeholder="CNPJ, e-mail, telefone ou chave aleatória"></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('modal-emp')">Cancelar</button><button class="btn btn-primary" onclick="salvarEmpresa()">💾 Salvar</button></div>
+  </div>
+</div>
 <div class="modal-bg" id="modal-cat">
   <div class="modal" style="max-width:460px">
     <div class="modal-header"><span class="modal-title">🏷️ Criar Categoria de Fornecedor</span><button class="modal-close" onclick="closeModal('modal-cat')">✕</button></div>
@@ -991,8 +1033,8 @@ select option{background:var(--surface2)}
       </div>
       <div class="form-group"><label>Objeto</label><input id="le-objeto" type="text"></div>
       <div class="form-row">
-        <div class="form-group"><label>CNPJ 1</label><input id="le-cnpj1" type="text" inputmode="numeric" maxlength="18" placeholder="00.000.000/0000-00" oninput="maskCnpj(this)"></div>
-        <div class="form-group"><label>CNPJ 2</label><input id="le-cnpj2" type="text" inputmode="numeric" maxlength="18" placeholder="00.000.000/0000-00" oninput="maskCnpj(this)"></div>
+        <div class="form-group"><label>CNPJ 1</label><select id="le-cnpj1"></select></div>
+        <div class="form-group"><label>CNPJ 2</label><select id="le-cnpj2"></select></div>
       </div>
       <div class="form-row">
         <div class="form-group"><label>Vigência Início</label><input id="le-inicio" type="date"></div>
@@ -1111,8 +1153,8 @@ select option{background:var(--surface2)}
       </div>
 
       <div class="form-row">
-        <div class="form-group"><label>CNPJ 1</label><input id="lic-cnpj1" type="text" inputmode="numeric" maxlength="18" placeholder="00.000.000/0000-00" oninput="maskCnpj(this)"></div>
-        <div class="form-group"><label>CNPJ 2</label><input id="lic-cnpj2" type="text" inputmode="numeric" maxlength="18" placeholder="00.000.000/0000-00" oninput="maskCnpj(this)"></div>
+        <div class="form-group"><label>CNPJ 1</label><select id="lic-cnpj1"></select></div>
+        <div class="form-group"><label>CNPJ 2</label><select id="lic-cnpj2"></select></div>
       </div>
       <div class="form-row">
         <div class="form-group"><label>Vigência Início</label><input id="lic-inicio" type="date"></div>
@@ -1182,7 +1224,7 @@ const IMPOSTO_DF=0.155;
 // Status a partir dos quais mostramos countdown de dias
 const STATUS_COM_PRAZO=['EM_COTACAO','APROVADO','EM_PRODUCAO'];
 
-const state={ordens:[],ordens_compra:[],fornecedores:[],catalogo_itens:[],licitacoes:[],usuarios:[]};
+const state={empresas:[],ordens:[],ordens_compra:[],fornecedores:[],catalogo_itens:[],licitacoes:[],usuarios:[]};
 
 // ══════════════════════════
 //  SUPABASE (persistência)
@@ -1238,14 +1280,14 @@ const ADM='administrador',PROD='produtor',COMP='comprador',FIN='financeiro';
 // >>> Ajuste aqui quem pode o quê (a regra de gravação no banco está em maestro_auth.sql) <<<
 const PERMISSOES={
   telas:{
-    administrador:['dashboard','kanban','ordens','fornecedores','licitacoes','compras','analise','financeiro','afaturar','usuarios'],
+    administrador:['dashboard','kanban','ordens','fornecedores','licitacoes','empresas','compras','analise','financeiro','afaturar','usuarios'],
     produtor:['dashboard','kanban','ordens','licitacoes'],
     comprador:['dashboard','kanban','ordens','fornecedores','licitacoes','compras'],
     financeiro:['dashboard','kanban','ordens','compras','analise','financeiro','afaturar']
   },
   acoes:{
     criarOS:[ADM,PROD], editarCad:[ADM,PROD], gerarProposta:[ADM,PROD,COMP,FIN], anexarProposta:[ADM,PROD],
-    criarOC:[ADM,COMP], enviarFin:[ADM,COMP], pagar:[ADM,FIN], editarForn:[ADM,COMP], editarLic:[ADM], voltarOS:[ADM,PROD,COMP], excluirOS:[ADM], vincularForn:[ADM,COMP], gerarNF:[ADM,PROD,COMP,FIN],
+    criarOC:[ADM,COMP], enviarFin:[ADM,COMP], pagar:[ADM,FIN], editarForn:[ADM,COMP], editarLic:[ADM], editarEmpresa:[ADM], voltarOS:[ADM,PROD,COMP], excluirOS:[ADM], vincularForn:[ADM,COMP], gerarNF:[ADM,PROD,COMP,FIN],
     gerenciarUsuarios:[ADM]
   },
   // Em quais etapas do Kanban cada perfil pode MEXER (editar, avançar, voltar). Nas demais, só consulta.
@@ -1406,7 +1448,7 @@ async function renderUsuarios(){
   }).join('')||'<tr><td colspan="5" style="color:var(--muted)">Nenhum usuário.</td></tr>';
 }
 
-const PERM_TELAS=[['dashboard','📊 Dashboard'],['kanban','🗂️ Kanban'],['ordens','📋 Ordens de Serviço'],['fornecedores','🏢 Fornecedores'],['licitacoes','📜 Licitações'],['usuarios','👤 Usuários'],['financeiro','💰 Financeiro'],['afaturar','🧾 A Faturar'],['compras','🛒 Compras / OC'],['analise','📈 Análise de Lucro']];
+const PERM_TELAS=[['dashboard','📊 Dashboard'],['kanban','🗂️ Kanban'],['ordens','📋 Ordens de Serviço'],['fornecedores','🏢 Fornecedores'],['licitacoes','📜 Licitações'],['empresas','🏛️ Empresas'],['usuarios','👤 Usuários'],['financeiro','💰 Financeiro'],['afaturar','🧾 A Faturar'],['compras','🛒 Compras / OC'],['analise','📈 Análise de Lucro']];
 const PERM_ACOES=[['criarOS','Criar OS'],['editarCad','Editar cadastro e itens'],['gerarProposta','Gerar proposta (PDF)'],['anexarProposta','Anexar proposta aceita'],['vincularForn','Vincular fornecedor'],['criarOC','Criar ordem de compra'],['enviarFin','Enviar OC p/ financeiro'],['pagar','Marcar pagamento'],['editarForn','Editar fornecedores'],['editarLic','Editar licitações'],['voltarOS','Voltar etapa da OS'],['excluirOS','Excluir OS'],['gerarNF','Gerar NF / faturar'],['gerenciarUsuarios','Gerenciar usuários']];
 const PERM_ETAPAS=[['EM_CADASTRAMENTO','Cadastramento',['EM_CADASTRAMENTO']],['AGUARDANDO_APROVACAO','Aguard. aprovação',['AGUARDANDO_APROVACAO']],['EM_COTACAO','Em cotação',['EM_COTACAO']],['APROVADO','Aprovado',['APROVADO']],['FINAL','Finalizado',['EM_PRODUCAO','FINALIZADO']]];
 let _permUid=null;
@@ -1836,6 +1878,7 @@ async function loadAll(){
   state.licitacoes=li.data.map(toLic);
   state.licitacoes.filter(l=>l._migrou&&l.id>0).forEach(l=>{delete l._migrou;dbUpdate('licitacoes',l.id,{itens:l.itens,catalogo:l.catalogo||[]},'remover Gastos Adm. da licitação');});
   await loadCatsForn();
+  await loadEmpresas();
   await loadUsuarios();
   // catálogo = itens importados da planilha (última licitação com catálogo)
   recalcCatalogo();
@@ -1963,7 +2006,7 @@ function calcOSLucro(os){
 // ══════════════════════════
 //  NAVEGAÇÃO
 // ══════════════════════════
-const PAGE_TITLES={dashboard:'Dashboard',kanban:'Visão Kanban',ordens:'Ordens de Serviço',compras:'🔒 Compras & OC',fornecedores:'Fornecedores Homologados',licitacoes:'Contratos Licitatórios',analise:'🔒 Análise de Lucro',financeiro:'💰 Financeiro',afaturar:'🧾 A Faturar',usuarios:'Usuários e Perfis'};
+const PAGE_TITLES={dashboard:'Dashboard',kanban:'Visão Kanban',ordens:'Ordens de Serviço',compras:'🔒 Compras & OC',fornecedores:'Fornecedores Homologados',licitacoes:'Contratos Licitatórios',empresas:'Empresas',analise:'🔒 Análise de Lucro',financeiro:'💰 Financeiro',afaturar:'🧾 A Faturar',usuarios:'Usuários e Perfis'};
 
 function go(screen){
   if(currentUser&&!podeTela(screen)){showToast('🔒 Sem permissão para esta tela','var(--danger)');return;}
@@ -1976,7 +2019,7 @@ function go(screen){
 }
 
 function render(screen){
-  const map={dashboard:renderDashboard,kanban:renderKanban,ordens:renderOrdens,compras:renderCompras,fornecedores:renderFornecedores,licitacoes:renderLicitacoes,analise:renderAnalise,financeiro:renderFinanceiro,afaturar:renderAFaturar,usuarios:renderUsuarios};
+  const map={dashboard:renderDashboard,kanban:renderKanban,ordens:renderOrdens,compras:renderCompras,fornecedores:renderFornecedores,licitacoes:renderLicitacoes,empresas:renderEmpresas,analise:renderAnalise,financeiro:renderFinanceiro,afaturar:renderAFaturar,usuarios:renderUsuarios};
   map[screen]?.();
 }
 
@@ -2343,7 +2386,7 @@ function renderLicitacoes(){
         <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
           <div>
             <span class="link" style="font-weight:700;color:var(--accent);cursor:pointer" title="Clique para ver os itens desta licitação" onclick="verCatalogoLic(${l.id})">${l.ata} 🔎</span>
-            ${l.contrato?`<span style="font-size:11px;color:var(--muted);margin-left:8px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px">Contrato: ${l.contrato}</span>`:''}${[l.cnpj1,l.cnpj2].filter(Boolean).map((c,k)=>`<span style="font-size:11px;color:var(--muted);margin-left:8px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px">CNPJ ${k+1}: ${catEsc(c)}</span>`).join('')}
+            ${l.contrato?`<span style="font-size:11px;color:var(--muted);margin-left:8px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px">Contrato: ${l.contrato}</span>`:''}${[l.cnpj1,l.cnpj2].filter(Boolean).map((c,k)=>`<span style="font-size:11px;color:var(--muted);margin-left:8px;background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:1px 6px" title="${catEsc(c)}">${(empPorCnpj(c)?catEsc(empNome(empPorCnpj(c)))+' · ':'CNPJ '+(k+1)+': ')}${catEsc(c)}</span>`).join('')}
             <span style="font-size:12px;color:var(--muted);margin-left:8px">${l.orgao}</span>
             ${l._catalogo?'<span style="font-size:10px;background:var(--accent);color:#fff;border-radius:4px;padding:1px 6px;margin-left:8px">📂 importado</span>':''}
           </div>
@@ -2551,7 +2594,7 @@ function editarLicInfo(licId){
   const iso=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')?d:'';
   const set=(id,v)=>document.getElementById(id).value=v||'';
   set('le-ata',l.ata);set('le-orgao',l.orgao);set('le-contrato',l.contrato);set('le-objeto',l.objeto);
-  set('le-cnpj1',l.cnpj1);set('le-cnpj2',l.cnpj2);set('le-resp-nome',(l.responsavel||{}).nome);set('le-resp-tel',(l.responsavel||{}).telefone);set('le-resp-email',(l.responsavel||{}).email);set('le-inicio',iso(l.inicio));set('le-fim',iso(l.fim));set('le-status',l.status||'ATIVO');
+  fillEmpSelects('le',l.cnpj1,l.cnpj2);set('le-resp-nome',(l.responsavel||{}).nome);set('le-resp-tel',(l.responsavel||{}).telefone);set('le-resp-email',(l.responsavel||{}).email);set('le-inicio',iso(l.inicio));set('le-fim',iso(l.fim));set('le-status',l.status||'ATIVO');
   openModal('modal-licedit');
 }
 async function salvarLicEdit(){
@@ -4243,6 +4286,80 @@ async function excluirCatForn(i){
   const sel=document.getElementById('fn-cat');[...sel.querySelectorAll('option')].forEach(o=>{if(o.value===c.cod)o.remove();});
   renderCatLista();renderFornecedores();
 }
+let _empEditId=null;
+function empNome(e){return e.fantasia||e.razao;}
+async function loadEmpresas(){
+  let l=[];
+  try{const r=await sb.from('empresas').select('*').order('razao',{ascending:true});if(r.error)throw r.error;l=r.data||[];}
+  catch(e){try{l=JSON.parse(localStorage.getItem('maestro_empresas')||'[]');}catch(_){l=[];}}
+  state.empresas=l;
+}
+function empPorCnpj(c){const d=String(c||'').replace(/\D/g,'');return d?(state.empresas||[]).find(e=>String(e.cnpj||'').replace(/\D/g,'')===d):null;}
+function empOptions(cur){
+  const l=state.empresas||[];
+  let h='<option value="">— selecione —</option>'+l.map(e=>`<option value="${catEsc(e.cnpj)}">${catEsc(empNome(e))} · ${catEsc(e.cnpj)}</option>`).join('');
+  if(cur&&!l.some(e=>e.cnpj===cur))h+=`<option value="${catEsc(cur)}">${catEsc(cur)} (não cadastrada)</option>`;
+  return h;
+}
+function fillEmpSelects(pre,v1,v2){
+  [['1',v1],['2',v2]].forEach(([k,v])=>{const el=document.getElementById(`${pre}-cnpj${k}`);if(el){el.innerHTML=empOptions(v);el.value=v||'';}});
+}
+function renderEmpresas(){
+  const q=(document.getElementById('emp-search').value||'').toLowerCase().replace(/[.\/-]/g,'');
+  const lista=(state.empresas||[]).filter(e=>!q||[e.razao,e.fantasia,String(e.cnpj||'').replace(/\D/g,''),e.contato_nome].join(' ').toLowerCase().includes(q));
+  document.getElementById('emp-tbody').innerHTML=lista.length?lista.map(e=>`<tr>
+    <td><b>${catEsc(e.razao)}</b>${e.fantasia?`<div style="font-size:11px;color:var(--muted)">${catEsc(e.fantasia)}</div>`:''}</td>
+    <td style="font-size:12px">${catEsc(e.cnpj||'')}</td>
+    <td style="font-size:12px">${e.contato_nome?catEsc(e.contato_nome):'—'}${e.contato_tel?`<div style="color:var(--muted)">${catEsc(e.contato_tel)}</div>`:''}${e.contato_email?`<div style="color:var(--muted)">${catEsc(e.contato_email)}</div>`:''}</td>
+    <td style="font-size:12px">${e.pix?`PIX: ${catEsc(e.pix)}`:''}${e.banco?`<div style="color:var(--muted)">${catEsc(e.banco)} ${e.agencia?'Ag '+catEsc(e.agencia):''} ${e.conta?'Cc '+catEsc(e.conta):''}</div>`:''}${!e.pix&&!e.banco?'—':''}</td>
+    <td style="white-space:nowrap"><button class="btn btn-ghost btn-sm" onclick="openEmpresa(${e.id})" title="Editar">✏️</button> <button class="btn btn-ghost btn-sm" onclick="excluirEmpresa(${e.id})" title="Excluir" style="color:var(--danger)">🗑️</button></td></tr>`).join(''):`<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px">Nenhuma empresa cadastrada. Clique em "＋ Nova Empresa".</td></tr>`;
+}
+function openEmpresa(id){
+  if(!can('editarEmpresa'))return deny();
+  _empEditId=id||null;
+  const e=id?state.empresas.find(x=>x.id===id):null;
+  document.getElementById('emp-titulo').textContent=e?'✏️ Editar Empresa':'🏛️ Nova Empresa';
+  const m={'emp-razao':'razao','emp-fantasia':'fantasia','emp-cnpj':'cnpj','emp-cont-nome':'contato_nome','emp-cont-tel':'contato_tel','emp-cont-email':'contato_email','emp-banco':'banco','emp-agencia':'agencia','emp-conta':'conta','emp-pix':'pix'};
+  for(const k in m)document.getElementById(k).value=e?(e[m[k]]||''):'';
+  openModal('modal-emp');
+}
+async function salvarEmpresa(){
+  if(!can('editarEmpresa'))return deny();
+  const v=id=>document.getElementById(id).value.trim();
+  const row={razao:v('emp-razao'),fantasia:v('emp-fantasia'),cnpj:v('emp-cnpj'),contato_nome:v('emp-cont-nome'),contato_tel:v('emp-cont-tel'),contato_email:v('emp-cont-email'),banco:v('emp-banco'),agencia:v('emp-agencia'),conta:v('emp-conta'),pix:v('emp-pix')};
+  if(!row.razao||!row.cnpj){showToast('⚠️ Preencha razão social e CNPJ!','var(--warning)');return;}
+  const dg=row.cnpj.replace(/\D/g,'');
+  if(dg.length!==14){showToast(`⚠️ CNPJ deve ter 14 dígitos (informado: ${dg.length}).`,'var(--warning)');return;}
+  if(row.contato_email&&!/^\S+@\S+\.\S+$/.test(row.contato_email)){showToast('⚠️ E-mail do contato inválido.','var(--warning)');return;}
+  if((state.empresas||[]).some(x=>x.id!==_empEditId&&String(x.cnpj).replace(/\D/g,'')===dg)){showToast('⚠️ Já existe uma empresa com este CNPJ.','var(--warning)');return;}
+  let local=false;
+  if(_empEditId){
+    const e=state.empresas.find(x=>x.id===_empEditId);
+    const antigo=e.cnpj;
+    if(typeof e.id==='number'&&e.id>0&&!e._local){const ok=await dbUpdate('empresas',e.id,row,'atualizar empresa',true);if(ok===false)local=true;}else local=true;
+    Object.assign(e,row);
+    if(antigo!==row.cnpj){ // mantém as licitações apontando para a empresa
+      for(const l of state.licitacoes){const p={};if(l.cnpj1===antigo)p.cnpj1=row.cnpj;if(l.cnpj2===antigo)p.cnpj2=row.cnpj;if(Object.keys(p).length){Object.assign(l,p);if(l.id>0)await dbUpdate('licitacoes',l.id,p,'atualizar CNPJ da licitação',true);}}
+    }
+  }else{
+    const sv=await dbInsert('empresas',row,'criar empresa',true);
+    if(sv)state.empresas.push(sv);else{local=true;state.empresas.push({...row,id:-Date.now(),_local:true});}
+  }
+  if(local){try{localStorage.setItem('maestro_empresas',JSON.stringify(state.empresas));}catch(e){}showToast('⚠️ Empresa salva só neste navegador. Rode o maestro_schema_v14.sql no Supabase para gravar no banco.','var(--warning)');}
+  else showToast('✅ Empresa salva!','var(--success)');
+  closeModal('modal-emp');renderEmpresas();
+}
+async function excluirEmpresa(id){
+  if(!can('editarEmpresa'))return deny();
+  const e=state.empresas.find(x=>x.id===id);if(!e)return;
+  const usada=state.licitacoes.filter(l=>l.cnpj1===e.cnpj||l.cnpj2===e.cnpj);
+  if(usada.length){showToast(`⚠️ Esta empresa está em ${usada.length} licitação(ões): ${usada.map(l=>l.ata).join(', ')}. Troque o CNPJ nelas antes de excluir.`,'var(--warning)');return;}
+  if(!confirm(`Excluir a empresa "${e.razao}"?`))return;
+  if(id>0)await dbDelete('empresas',id,'excluir empresa');
+  state.empresas=state.empresas.filter(x=>x.id!==id);
+  try{localStorage.setItem('maestro_empresas',JSON.stringify(state.empresas.filter(x=>x._local)));}catch(_){}
+  renderEmpresas();
+}
 function maskCnpj(el){
   let d=el.value.replace(/\D/g,'').slice(0,14);
   d=d.replace(/^(\d{2})(\d)/,'$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/,'$1.$2.$3').replace(/\.(\d{3})(\d)/,'.$1/$2').replace(/(\d{4})(\d)/,'$1-$2');
@@ -4346,7 +4463,8 @@ function openNovaLic(){
   const st=document.getElementById('lic-import-status');if(st)st.style.display='none';
   _licItemCount=0;
   document.getElementById('lic-itens-body').innerHTML='';
-  ['lic-ata','lic-orgao','lic-objeto','lic-contrato','lic-inicio','lic-fim','lic-resp-nome','lic-resp-tel','lic-resp-email','lic-cnpj1','lic-cnpj2'].forEach(x=>{const e=document.getElementById(x);if(e)e.value='';});
+  ['lic-ata','lic-orgao','lic-objeto','lic-contrato','lic-inicio','lic-fim','lic-resp-nome','lic-resp-tel','lic-resp-email'].forEach(x=>{const e=document.getElementById(x);if(e)e.value='';});
+  fillEmpSelects('lic','','');
   openModal('modal-lic');
 }
 
