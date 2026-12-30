@@ -4686,14 +4686,6 @@ function parseGenerico(wb,soPrimeira){
       const q=c.qtd!=null?cel(i,c.qtd):NaN;
       const qtd=(!isNaN(q)&&q>0)?q:1;
       let vUnit=!isNaN(vu)?vu:(tot/qtd),qtdF=qtd,unF=c.un!=null?String(r[c.un]||'').trim():'';
-      // total maior que qtd × unitário (ex.: 16 diárias × 9 pessoas × R$ 490): usa total ÷ unitário como quantidade
-      if(!isNaN(tot)&&!isNaN(vu)&&vu>0&&Math.abs(qtd*vu-tot)>0.01){
-        const qq=tot/vu;
-        if(Math.abs(qq-Math.round(qq))<1e-6){
-          if(unF&&!isNaN(_gNum(unF))){det=(det?det+' ':'')+`(${unF} × ${qtd})`;unF='';}
-          qtdF=Math.round(qq);
-        }
-      }
       const num=c.num!=null?parseInt(r[c.num]):NaN;
       out.push({num:isNaN(num)?out.length+1:num,nome,detalhamento:det,unidade:unF,qtd:qtdF,valor_unit:vUnit,valor_total:!isNaN(tot)?tot:qtdF*vUnit,lote:sn.trim(),secao,grupo:'',categoria:inferirCategoria(nome,det)||''});
     }
