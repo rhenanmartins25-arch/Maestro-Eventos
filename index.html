@@ -2870,7 +2870,8 @@ function importarSimulador(input){
           out.push(simLinha(parseInt(numItem),nome,'',String(row[5]||'').trim(),qtd,vUnit,vTotal));
         });
       }
-      if(!out.length){showToast('⚠️ Não encontrei itens. Use o cabeçalho: Item, Descrição, Unidade, Qtd, Valor Unitário, R$ Total.','var(--warning)');return;}
+      if(!out.length){parseGenerico(wb).forEach(it=>out.push(simLinha(it.num,it.nome,it.detalhamento,it.unidade,it.qtd,it.valor_unit,it.valor_total)));}
+      if(!out.length){showToast('⚠️ Não encontrei itens. Use o cabeçalho: Item, Descrição, Unidade, Qtd, Valor Unitário, R$ Total. Colunas lidas: '+_gCabecalhos(wb),'var(--warning)');return;}
       simRender(out,file.name);
       showToast(`Análise de ${out.length} itens concluída`,'var(--success)');
     }catch(err){showToast('Erro ao ler planilha: '+err.message,'var(--danger)');}
@@ -4629,6 +4630,57 @@ function numBR(v){
   if(!t||t.charAt(0)==='#')return NaN;
   return t.indexOf(',')>=0?parseFloat(t.replace(/\./g,'').replace(',','.')):parseFloat(t);
 }
+function _gNorm(t){return String(t==null?'':t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();}
+function _gNum(v){
+  if(typeof v==='number')return v;
+  let t=String(v==null?'':v).replace(/R\$/gi,'').replace(/\s/g,'');
+  if(!t||t.charAt(0)==='#')return NaN;
+  if(t.indexOf(',')>=0)t=t.replace(/\./g,'').replace(',','.');
+  return parseFloat(t);
+}
+// Leitor genérico por NOME DE COLUNA (qualquer ordem, qualquer aba): Item/Nome, Detalhamento, Unidade, Qtd, Valor unitário, Total
+function parseGenerico(wb){
+  const out=[];
+  wb.SheetNames.forEach(sn=>{
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:''});
+    let hi=-1,c={};
+    for(let i=0;i<Math.min(rows.length,60)&&hi<0;i++){
+      const k={};
+      rows[i].forEach((raw,j)=>{
+        const t=_gNorm(raw);if(!t)return;
+        if(k.tot==null&&t.includes('total'))k.tot=j;
+        else if(k.vu==null&&(t.includes('unit')||/^(vlr|valor|preco)\.? ?un/.test(t)||t==='preco'||t==='valor'))k.vu=j;
+        else if(k.qtd==null&&/^(qtd|qtde|quant)/.test(t))k.qtd=j;
+        else if(k.un==null&&(t.includes('unidade')||t==='un'||t==='und'||t==='un.'))k.un=j;
+        else if(k.det==null&&(t.includes('detalh')||t.includes('especifica')))k.det=j;
+        else if(k.nome==null&&(t.includes('nome')||t.includes('descri')||t.includes('tipo de servico')||t.includes('produto')||t.includes('servico')||t.includes('material')||t.includes('objeto')))k.nome=j;
+        else if(k.num==null&&(t==='item'||t==='n'||t==='no'||t==='n.'||t==='n°'||t==='#'))k.num=j;
+      });
+      if((k.nome!=null||k.det!=null)&&(k.vu!=null||k.tot!=null)){hi=i;c=k;}
+    }
+    if(hi<0)return;
+    let secao='GERAL';
+    for(let i=hi+1;i<rows.length;i++){
+      const r=rows[i];
+      const nome=String(r[c.nome!=null?c.nome:c.det]==null?'':r[c.nome!=null?c.nome:c.det]).replace(/\s+/g,' ').trim();
+      const det=c.nome!=null&&c.det!=null?String(r[c.det]||'').replace(/[ \t]+/g,' ').trim().substring(0,1500):'';
+      if(!nome||nome.length<2)continue;
+      const vu=c.vu!=null?_gNum(r[c.vu]):NaN,tot=c.tot!=null?_gNum(r[c.tot]):NaN;
+      if(isNaN(vu)&&isNaN(tot)){if(/^(se[cç][aã]o|grupo|lote)\b/i.test(nome))secao=nome;continue;}
+      const q=c.qtd!=null?_gNum(r[c.qtd]):NaN;
+      const qtd=(!isNaN(q)&&q>0)?q:1;
+      const vUnit=!isNaN(vu)?vu:(tot/qtd);
+      const num=c.num!=null?parseInt(r[c.num]):NaN;
+      out.push({num:isNaN(num)?out.length+1:num,nome,detalhamento:det,unidade:c.un!=null?String(r[c.un]||'').trim():'',qtd,valor_unit:vUnit,valor_total:!isNaN(tot)?tot:qtd*vUnit,lote:sn.trim(),secao,grupo:'',categoria:inferirCategoria(nome,det)||''});
+    }
+  });
+  return out;
+}
+function _gCabecalhos(wb){
+  try{const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
+    const r=rows.find(x=>x.filter(v=>String(v).trim()).length>=3)||[];
+    return r.map(v=>String(v).trim()).filter(Boolean).slice(0,8).join(' | ');}catch(e){return '';}
+}
 function parseMEC(wb,itens,secoes){
   _descartados=0;
   const N=t=>String(t==null?'':t).replace(/\s+/g,' ').trim();
@@ -4687,6 +4739,7 @@ async function importarDoPlanilha(wb,nomeArquivo,opts){
   const itens=[];
   const secoes={};
   parseMEC(wb,itens,secoes);
+  if(itens.length===0){parseGenerico(wb).forEach(it=>{itens.push(it);secoes[it.secao]=(secoes[it.secao]||0)+1;});}
 
   if(itens.length===0)wb.SheetNames.forEach(sheetName=>{
     const ws=wb.Sheets[sheetName];
@@ -4755,7 +4808,7 @@ async function importarDoPlanilha(wb,nomeArquivo,opts){
     });
   });
 
-  if(itens.length===0){showToast('⚠️ Nenhum item encontrado. Verifique o formato da planilha.','var(--warning)');return;}
+  if(itens.length===0){showToast('⚠️ Nenhum item encontrado. A planilha precisa ter uma linha de cabeçalho com: Item/Nome, Unidade, Qtd e Valor unitário (ou Total). Colunas lidas: '+_gCabecalhos(wb),'var(--warning)');return;}
 
   if(opts&&opts.soModal){_modalImport={itens,secoes,nomeArquivo};return itens;}
   const _catAnt=state.catalogo_itens;
